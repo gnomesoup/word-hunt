@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#102519" />
+    <title>Verdant — Word Hunt</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="game-shell">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">V</span>
+          <div><p class="eyebrow">WORD HUNT</p><h1>Verdant</h1></div>
+        </div>
+        <button class="icon-button" id="soundButton" type="button" aria-label="Toggle sound" aria-pressed="true">
+          <span aria-hidden="true">♪</span>
+        </button>
+      </header>
+
+      <section class="scoreboard" aria-label="Game status">
+        <div class="stat"><span class="stat-label">TIME</span><strong id="timer">1:30</strong></div>
+        <div class="timer-track" aria-hidden="true"><i id="timerFill"></i></div>
+        <div class="stat score-stat"><span class="stat-label">SCORE</span><strong id="score">0</strong></div>
+      </section>
+
+      <section class="word-panel" aria-live="polite">
+        <div class="current-word" id="currentWord">SWIPE TO HUNT</div>
+        <div class="word-message" id="wordMessage">Find words with 3 or more letters</div>
+      </section>
+
+      <section class="board-wrap" aria-label="Letter board">
+        <div class="board" id="board" role="grid" aria-label="Four by four letter grid"></div>
+        <svg class="trail" id="trail" aria-hidden="true"><polyline id="trailLine" points=""></polyline></svg>
+      </section>
+
+      <section class="found-section">
+        <div class="found-heading"><span>WORDS FOUND</span><strong id="wordCount">0</strong></div>
+        <div class="found-words" id="foundWords" aria-live="polite"><span class="empty-state">Your discoveries will grow here.</span></div>
+      </section>
+
+      <button class="primary-button" id="newGameButton" type="button" disabled>Loading dictionary…</button>
+      <p class="dictionary-note" id="dictionaryNote">Preparing the open word-game dictionary</p>
+    </main>
+
+    <div class="end-sheet" id="endSheet" hidden role="dialog" aria-modal="true" aria-labelledby="endTitle">
+      <div class="sheet-card">
+        <span class="end-leaf" aria-hidden="true">✦</span>
+        <p class="eyebrow">TIME'S UP</p>
+        <h2 id="endTitle">A fine harvest.</h2>
+        <p class="final-score"><span id="finalScore">0</span> points</p>
+        <p class="end-summary" id="endSummary"></p>
+        <button class="primary-button" id="playAgainButton" type="button">Play again</button>
+      </div>
+    </div>
+
+    <script src="app.js"></script>
+  </body>
+</html>
