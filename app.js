@@ -15,6 +15,7 @@
   const foundWordsEl = $('#foundWords');
   const wordCountEl = $('#wordCount');
   const newGameButton = $('#newGameButton');
+  const playButton = $('#playButton');
   const endSheet = $('#endSheet');
   const playAgainButton = $('#playAgainButton');
   const soundButton = $('#soundButton');
@@ -111,6 +112,17 @@
     });
   }
 
+  function renderEmptyBoard() {
+    boardEl.replaceChildren();
+    for (let index = 0; index < GRID_SIZE ** 2; index += 1) {
+      const tile = document.createElement('div');
+      tile.className = 'tile empty-tile';
+      tile.setAttribute('role', 'gridcell');
+      tile.setAttribute('aria-hidden', 'true');
+      boardEl.append(tile);
+    }
+  }
+
   function scoreFor(word) {
     if (word.length === 3) return 100;
     if (word.length === 4) return 400;
@@ -141,7 +153,7 @@
     const normalizedWord = word.toLowerCase();
     const isWord = word.length >= 3 && dictionary.has(normalizedWord);
     const isMatched = isWord && found.has(normalizedWord);
-    currentWordEl.textContent = word || (running ? 'SWIPE TO HUNT' : 'TAP START TO HUNT');
+    currentWordEl.textContent = word || (running ? 'SWIPE TO HUNT' : 'TAP PLAY TO HUNT');
     currentWordEl.classList.toggle('idle', selected.length === 0);
     if (selected.length) {
       if (word.length < 3) {
@@ -246,7 +258,8 @@
     wordCountEl.textContent = '0';
     foundWordsEl.innerHTML = '<span class="empty-state">Your discoveries will grow here.</span>';
     wordMessageEl.textContent = 'Find words with 3 or more letters';
-    newGameButton.textContent = 'New board';
+    playButton.hidden = true;
+    newGameButton.hidden = false;
     endSheet.hidden = true;
     timerFill.style.width = '100%';
     timerFill.style.background = '';
@@ -293,6 +306,7 @@
   boardEl.addEventListener('pointerup', submitSelection);
   boardEl.addEventListener('pointercancel', clearSelection);
   window.addEventListener('resize', updateTrail);
+  playButton.addEventListener('click', startGame);
   newGameButton.addEventListener('click', startGame);
   playAgainButton.addEventListener('click', startGame);
   soundButton.addEventListener('click', () => {
@@ -300,6 +314,8 @@
     soundButton.setAttribute('aria-pressed', String(soundOn));
     soundButton.querySelector('span').textContent = soundOn ? '♪' : '×';
   });
+
+  renderEmptyBoard();
 
   fetch('dictionary.csv')
     .then((response) => {
@@ -309,12 +325,10 @@
     .then((text) => {
       makeDictionary(text);
       dictionaryReady = true;
+      playButton.disabled = false;
       newGameButton.disabled = false;
-      newGameButton.textContent = 'Start 90-second hunt';
+      wordMessageEl.textContent = 'Press play when you are ready';
       $('#dictionaryNote').textContent = `${dictionary.size.toLocaleString()} words from the open Scrabble word list`;
-      letters = makePlayableBoard();
-      renderBoard();
-      updateSelection();
     })
     .catch(() => {
       $('#dictionaryNote').textContent = 'Could not load dictionary. Please refresh and try again.';

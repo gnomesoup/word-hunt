@@ -26,13 +26,16 @@
       </section>
 
       <section class="word-panel" aria-live="polite">
-        <div class="current-word" id="currentWord">SWIPE TO HUNT</div>
-        <div class="word-message" id="wordMessage">Find words with 3 or more letters</div>
+        <div class="current-word idle" id="currentWord">TAP PLAY TO HUNT</div>
+        <div class="word-message" id="wordMessage">Preparing the dictionary</div>
       </section>
 
       <section class="board-wrap" aria-label="Letter board">
         <div class="board" id="board" role="grid" aria-label="Four by four letter grid"></div>
         <svg class="trail" id="trail" aria-hidden="true"><polyline id="trailLine" points=""></polyline></svg>
+        <button class="play-button" id="playButton" type="button" aria-label="Start 90-second hunt" disabled>
+          <span aria-hidden="true">▶</span>
+        </button>
       </section>
 
       <section class="found-section">
@@ -40,7 +43,7 @@
         <div class="found-words" id="foundWords" aria-live="polite"><span class="empty-state">Your discoveries will grow here.</span></div>
       </section>
 
-      <button class="primary-button" id="newGameButton" type="button" disabled>Loading dictionary…</button>
+      <button class="primary-button" id="newGameButton" type="button" disabled hidden>New board</button>
       <p class="dictionary-note" id="dictionaryNote">Preparing the open word-game dictionary</p>
     </main>
 
