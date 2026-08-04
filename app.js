@@ -17,6 +17,7 @@
   const newGameButton = $('#newGameButton');
   const playButton = $('#playButton');
   const endSheet = $('#endSheet');
+  const endWordList = $('#endWordList');
   const playAgainButton = $('#playAgainButton');
   const soundButton = $('#soundButton');
 
@@ -269,6 +270,28 @@
     updateTimer();
   }
 
+  function renderEndWordList() {
+    const rankedWords = [...found].sort((first, second) =>
+      scoreFor(second) - scoreFor(first) || first.localeCompare(second)
+    );
+    const items = rankedWords.map((word) => {
+      const item = document.createElement('li');
+      const wordLabel = document.createElement('span');
+      const wordScore = document.createElement('strong');
+      wordLabel.textContent = word.toUpperCase();
+      wordScore.textContent = scoreFor(word).toLocaleString();
+      item.append(wordLabel, wordScore);
+      return item;
+    });
+    if (!items.length) {
+      const emptyItem = document.createElement('li');
+      emptyItem.className = 'empty-results';
+      emptyItem.textContent = 'No words found this round.';
+      items.push(emptyItem);
+    }
+    endWordList.replaceChildren(...items);
+  }
+
   function finishGame() {
     running = false;
     cancelAnimationFrame(timerFrame);
@@ -280,6 +303,7 @@
     wordMessageEl.textContent = 'Start another 90-second hunt';
     $('#finalScore').textContent = score.toLocaleString();
     $('#endSummary').textContent = `You found ${found.size} word${found.size === 1 ? '' : 's'} in 90 seconds.`;
+    renderEndWordList();
     endSheet.hidden = false;
     tone('good');
   }
