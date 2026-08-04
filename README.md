@@ -9,6 +9,13 @@ A mobile-first, browser-based word hunt game. Trace a path through a 4×4 board 
 - Words must be at least three letters long.
 - Every submitted word is validated against the bundled English Scrabble word-game list.
 - Longer words earn more points.
+- Use **Copy board link** in the end-of-game results to challenge someone with the exact same board.
+
+## Shared board links
+
+Each generated board is shuffled and encoded into an opaque URL fragment. This keeps the letters from being readable in the link while allowing anyone with the complete URL to play the same board. Shared links work over HTTP and HTTPS.
+
+This encoding prevents casual spoilers, but it is not intended as a security boundary: because the browser can decode the board, a determined technical user can do the same.
 
 ## Run locally
 

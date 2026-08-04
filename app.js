@@ -3,6 +3,7 @@
 
   const GAME_SECONDS = 90;
   const GRID_SIZE = 4;
+  const BOARD_HASH_PREFIX = '#board=';
   const letterBag = 'EEEEEEEEEEEEAAAAAAAAAIIIIIIIIOOOOOOOONNNNNNRRRRRRTTTTTTLLLLSSSSUUUUDDDDGGGBBCCMMPPFFHHVVWWYYKJXQZ';
   const $ = (selector) => document.querySelector(selector);
   const boardEl = $('#board');
@@ -15,6 +16,7 @@
   const foundWordsEl = $('#foundWords');
   const wordCountEl = $('#wordCount');
   const newGameButton = $('#newGameButton');
+  const shareButton = $('#shareButton');
   const playButton = $('#playButton');
   const endSheet = $('#endSheet');
   const endWordList = $('#endWordList');
@@ -32,11 +34,128 @@
   let timerFrame = 0;
   let timerStartedAt = 0;
   let dictionaryReady = false;
+  let sharedBoard = null;
+  let boardLinkReady = false;
   let soundOn = true;
   let audioContext;
 
   function randomLetter() {
     return letterBag[Math.floor(Math.random() * letterBag.length)];
+  }
+
+  function encodeBase64Url(bytes) {
+    const binary = String.fromCharCode(...bytes);
+    return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function decodeBase64Url(value) {
+    const base64 = value.replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64 + '='.repeat((4 - base64.length % 4) % 4);
+    return Uint8Array.from(atob(padded), (character) => character.charCodeAt(0));
+  }
+
+  function randomSeed() {
+    try {
+      const values = new Uint32Array(1);
+      window.crypto?.getRandomValues(values);
+      if (values[0]) return values[0];
+    } catch (_) { /* A random fallback keeps sharing available over plain HTTP. */ }
+    return (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0;
+  }
+
+  function boardTransform(seed) {
+    let state = seed || 0x9e3779b9;
+    const random = () => {
+      state ^= state << 13;
+      state ^= state >>> 17;
+      state ^= state << 5;
+      return state >>>= 0;
+    };
+    const order = Array.from({ length: GRID_SIZE ** 2 }, (_, index) => index);
+    for (let index = order.length - 1; index > 0; index -= 1) {
+      const swapIndex = random() % (index + 1);
+      [order[index], order[swapIndex]] = [order[swapIndex], order[index]];
+    }
+    const masks = order.map(() => random() & 0xff);
+    return { order, masks };
+  }
+
+  function boardChecksum(values, seed) {
+    let checksum = (2166136261 ^ seed) >>> 0;
+    values.forEach((value, index) => {
+      checksum = Math.imul(checksum ^ (value + index * 31), 16777619) >>> 0;
+    });
+    return checksum;
+  }
+
+  function encodeBoard(board) {
+    const seed = randomSeed();
+    const values = board.map((letter) => letter.charCodeAt(0) - 65);
+    const { order, masks } = boardTransform(seed);
+    const bytes = new Uint8Array(1 + 4 + values.length + 4);
+    const view = new DataView(bytes.buffer);
+    bytes[0] = 1;
+    view.setUint32(1, seed);
+    order.forEach((sourceIndex, encodedIndex) => {
+      bytes[5 + encodedIndex] = (values[sourceIndex] + masks[encodedIndex]) & 0xff;
+    });
+    view.setUint32(5 + values.length, boardChecksum(values, seed));
+    return encodeBase64Url(bytes);
+  }
+
+  function decodeSharedBoard() {
+    if (!window.location.hash.startsWith(BOARD_HASH_PREFIX)) return null;
+    const bytes = decodeBase64Url(window.location.hash.slice(BOARD_HASH_PREFIX.length));
+    const boardLength = GRID_SIZE ** 2;
+    if (bytes.length !== 1 + 4 + boardLength + 4 || bytes[0] !== 1) throw new Error('Invalid board link.');
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const seed = view.getUint32(1);
+    const { order, masks } = boardTransform(seed);
+    const values = new Array(boardLength);
+    order.forEach((targetIndex, encodedIndex) => {
+      const value = (bytes[5 + encodedIndex] - masks[encodedIndex] + 256) & 0xff;
+      if (value > 25) throw new Error('Invalid board data.');
+      values[targetIndex] = value;
+    });
+    if (view.getUint32(5 + boardLength) !== boardChecksum(values, seed)) throw new Error('Invalid board data.');
+    return values.map((value) => String.fromCharCode(65 + value));
+  }
+
+  function updateBoardUrl(board) {
+    const url = new URL(window.location.href);
+    url.hash = `board=${encodeBoard(board)}`;
+    window.history.replaceState(null, '', url);
+  }
+
+  async function copyBoardLink() {
+    if (!boardLinkReady) return;
+    shareButton.disabled = true;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(window.location.href);
+      } else {
+        const input = document.createElement('textarea');
+        input.value = window.location.href;
+        input.style.position = 'fixed';
+        input.style.opacity = '0';
+        document.body.append(input);
+        input.select();
+        let copied = false;
+        try {
+          copied = document.execCommand('copy');
+        } finally {
+          input.remove();
+        }
+        if (!copied) throw new Error('Copy failed.');
+      }
+      shareButton.textContent = 'Link copied!';
+    } catch (_) {
+      shareButton.textContent = 'Could not copy';
+    }
+    window.setTimeout(() => {
+      shareButton.textContent = 'Copy board link';
+      shareButton.disabled = !boardLinkReady;
+    }, 1800);
   }
 
   function makeDictionary(text) {
@@ -248,8 +367,20 @@
 
   function startGame() {
     if (!dictionaryReady) return;
+    running = false;
     cancelAnimationFrame(timerFrame);
-    letters = makePlayableBoard();
+    playButton.disabled = true;
+    newGameButton.disabled = true;
+    playAgainButton.disabled = true;
+    shareButton.disabled = true;
+
+    const usesSharedBoard = Boolean(sharedBoard);
+    const nextBoard = usesSharedBoard ? [...sharedBoard] : makePlayableBoard();
+    sharedBoard = null;
+    if (!usesSharedBoard) updateBoardUrl(nextBoard);
+    boardLinkReady = true;
+
+    letters = nextBoard;
     found = new Set();
     selected = [];
     score = 0;
@@ -261,6 +392,10 @@
     wordMessageEl.textContent = 'Find words with 3 or more letters';
     playButton.hidden = true;
     newGameButton.hidden = false;
+    newGameButton.disabled = false;
+    playAgainButton.disabled = false;
+    shareButton.disabled = false;
+    shareButton.textContent = 'Copy board link';
     endSheet.hidden = true;
     timerFill.style.width = '100%';
     timerFill.style.background = '';
@@ -333,6 +468,7 @@
   playButton.addEventListener('click', startGame);
   newGameButton.addEventListener('click', startGame);
   playAgainButton.addEventListener('click', startGame);
+  shareButton.addEventListener('click', copyBoardLink);
   soundButton.addEventListener('click', () => {
     soundOn = !soundOn;
     soundButton.setAttribute('aria-pressed', String(soundOn));
@@ -341,17 +477,29 @@
 
   renderEmptyBoard();
 
-  fetch('dictionary.csv')
-    .then((response) => {
-      if (!response.ok) throw new Error('Dictionary could not be loaded.');
-      return response.text();
-    })
+  const dictionaryRequest = fetch('dictionary.csv').then((response) => {
+    if (!response.ok) throw new Error('Dictionary could not be loaded.');
+    return response.text();
+  });
+  let sharedLinkInvalid = false;
+  try {
+    sharedBoard = decodeSharedBoard();
+    boardLinkReady = Boolean(sharedBoard);
+  } catch (_) {
+    sharedLinkInvalid = true;
+  }
+
+  dictionaryRequest
     .then((text) => {
       makeDictionary(text);
       dictionaryReady = true;
       playButton.disabled = false;
       newGameButton.disabled = false;
-      wordMessageEl.textContent = 'Press play when you are ready';
+      wordMessageEl.textContent = sharedBoard
+        ? 'Press play to hunt this shared board'
+        : sharedLinkInvalid
+          ? 'Invalid shared link — press play for a new board'
+          : 'Press play when you are ready';
       $('#dictionaryNote').textContent = `${dictionary.size.toLocaleString()} words from the open Scrabble word list`;
     })
     .catch(() => {
