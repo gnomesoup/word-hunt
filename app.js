@@ -138,14 +138,30 @@
 
   function updateSelection() {
     const word = selected.map((index) => letters[index]).join('');
+    const normalizedWord = word.toLowerCase();
+    const isWord = word.length >= 3 && dictionary.has(normalizedWord);
+    const isMatched = isWord && found.has(normalizedWord);
     currentWordEl.textContent = word || (running ? 'SWIPE TO HUNT' : 'TAP START TO HUNT');
     currentWordEl.classList.toggle('idle', selected.length === 0);
     if (selected.length) {
-      wordMessageEl.textContent = word.length < 3 ? `${3 - word.length} more letter${word.length === 1 ? 's' : ''}` : 'Release to submit';
+      if (word.length < 3) {
+        wordMessageEl.textContent = `${3 - word.length} more letter${word.length === 1 ? 's' : ''}`;
+      } else if (isMatched) {
+        wordMessageEl.textContent = 'Already found — keep swiping or release';
+      } else if (isWord) {
+        wordMessageEl.textContent = 'Word found — release to score';
+      } else {
+        wordMessageEl.textContent = 'Release to submit';
+      }
     } else if (running) {
       wordMessageEl.textContent = 'Find words with 3 or more letters';
     }
-    document.querySelectorAll('.tile').forEach((tile) => tile.classList.toggle('selected', selected.includes(Number(tile.dataset.index))));
+    document.querySelectorAll('.tile').forEach((tile) => {
+      const isSelected = selected.includes(Number(tile.dataset.index));
+      tile.classList.toggle('selected', isSelected);
+      tile.classList.toggle('valid-word', isSelected && isWord && !isMatched);
+      tile.classList.toggle('matched-word', isSelected && isMatched);
+    });
     updateTrail();
   }
 
