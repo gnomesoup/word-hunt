@@ -1,8 +1,9 @@
 (() => {
   'use strict';
 
-  const GAME_SECONDS = 90;
+  const GAME_SECONDS = 80;
   const GRID_SIZE = 4;
+  const MIN_BOARD_WORDS = 120;
   const BOARD_HASH_PREFIX = '#board=';
   const letterBag = 'EEEEEEEEEEEEAAAAAAAAAIIIIIIIIOOOOOOOONNNNNNRRRRRRTTTTTTLLLLSSSSUUUUDDDDGGGBBCCMMPPFFHHVVWWYYKJXQZ';
   const $ = (selector) => document.querySelector(selector);
@@ -206,18 +207,10 @@
   }
 
   function makePlayableBoard() {
-    let bestBoard = [];
-    let bestAnswers = new Set();
-    for (let attempt = 0; attempt < 36; attempt += 1) {
-      const candidate = Array.from({ length: 16 }, randomLetter);
-      const answers = solveBoard(candidate);
-      if (answers.size > bestAnswers.size) {
-        bestBoard = candidate;
-        bestAnswers = answers;
-      }
-      if (answers.size >= 14) break;
+    while (true) {
+      const candidate = Array.from({ length: GRID_SIZE ** 2 }, randomLetter);
+      if (solveBoard(candidate).size >= MIN_BOARD_WORDS) return candidate;
     }
-    return bestBoard;
   }
 
   function renderBoard() {
@@ -439,7 +432,7 @@
     timerFill.style.width = '0%';
     currentWordEl.textContent = 'TIME IS UP';
     currentWordEl.classList.add('idle');
-    wordMessageEl.textContent = 'Start another 90-second hunt';
+    wordMessageEl.textContent = 'Start another 80-second hunt';
     $('#finalScore').textContent = score.toLocaleString();
     $('#endSummary').textContent = `You found ${found.size.toLocaleString()} of ${totalPossibleWords.toLocaleString()} possible word${totalPossibleWords === 1 ? '' : 's'}.`;
     renderEndWordList();
@@ -499,6 +492,11 @@
   dictionaryRequest
     .then((text) => {
       makeDictionary(text);
+      if (sharedBoard && solveBoard(sharedBoard).size < MIN_BOARD_WORDS) {
+        sharedBoard = null;
+        boardLinkReady = false;
+        sharedLinkInvalid = true;
+      }
       dictionaryReady = true;
       playButton.disabled = false;
       newGameButton.disabled = false;

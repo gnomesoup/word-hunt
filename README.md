@@ -1,6 +1,6 @@
 # Word Hunt
 
-A mobile-first, browser-based word hunt game. Trace a path through a 4×4 board to find as many words as possible before the 90-second timer ends.
+A mobile-first, browser-based word hunt game. Trace a path through a 4×4 board to find as many words as possible before the 80-second timer ends.
 
 ## Play
 
@@ -9,6 +9,7 @@ A mobile-first, browser-based word hunt game. Trace a path through a 4×4 board 
 - Words must be at least three letters long.
 - Every submitted word is validated against the bundled English Scrabble word-game list.
 - Longer words earn more points.
+- Every generated board contains at least 120 possible words.
 - Use **Copy board link** in the end-of-game results to challenge someone with the exact same board.
 
 ## Shared board links
