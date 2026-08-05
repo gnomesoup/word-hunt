@@ -1,4 +1,4 @@
-# Verdant Word Hunt
+# Word Hunt
 
 A mobile-first, browser-based word hunt game. Trace a path through a 4×4 board to find as many words as possible before the 90-second timer ends.
 

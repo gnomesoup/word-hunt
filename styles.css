@@ -27,7 +27,7 @@ button { font: inherit; }
 .brand { display: flex; align-items: center; gap: 10px; }
 .brand-mark { display: grid; place-items: center; width: 35px; height: 35px; border: 1px solid #a5d482; border-radius: 10px 3px 10px 3px; color: var(--lime); font-family: Fraunces, serif; font-size: 20px; transform: rotate(-8deg); }
 .eyebrow, .stat-label, .found-heading { margin: 0; color: var(--muted); font-family: 'DM Mono', monospace; font-size: 10px; font-weight: 500; letter-spacing: .14em; }
-h1 { margin: -3px 0 0; font-family: Fraunces, Georgia, serif; font-size: 25px; line-height: 1; letter-spacing: -.04em; }
+h1 { margin: 0; font-family: Fraunces, Georgia, serif; font-size: 25px; line-height: 1; letter-spacing: -.04em; }
 .icon-button { width: 42px; height: 42px; border: 1px solid rgba(223,241,205,.25); border-radius: 50%; background: rgba(255,255,255,.06); color: var(--ink); font-size: 20px; cursor: pointer; }
 .icon-button[aria-pressed="false"] { color: #78907a; }
 .scoreboard { display: grid; grid-template-columns: 72px 1fr 72px; align-items: center; gap: 13px; margin-top: 27px; }
