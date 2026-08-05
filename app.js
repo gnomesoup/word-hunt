@@ -471,8 +471,8 @@
     $('#finalScore').textContent = score.toLocaleString();
     $('#endSummary').textContent = `You found ${found.size.toLocaleString()} of ${totalPossibleWords.toLocaleString()} possible word${totalPossibleWords === 1 ? '' : 's'}.`;
     showingMissedWords = false;
-    updateResultWordList();
     endSheet.hidden = false;
+    updateResultWordList();
     tone('good');
   }
 
