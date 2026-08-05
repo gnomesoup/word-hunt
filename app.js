@@ -340,8 +340,6 @@
       score += points;
       scoreEl.textContent = score.toLocaleString();
       wordCountEl.textContent = found.size;
-      const empty = foundWordsEl.querySelector('.empty-state');
-      if (empty) empty.remove();
       const chip = document.createElement('span');
       chip.className = 'word-chip';
       chip.textContent = word.toUpperCase();
@@ -390,7 +388,7 @@
     running = true;
     scoreEl.textContent = '0';
     wordCountEl.textContent = '0';
-    foundWordsEl.innerHTML = '<span class="empty-state">Your discoveries will grow here.</span>';
+    foundWordsEl.replaceChildren();
     wordMessageEl.textContent = 'Find words with 3 or more letters';
     playButton.hidden = true;
     newGameButton.hidden = false;
