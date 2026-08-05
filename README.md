@@ -12,7 +12,7 @@ A mobile-first, browser-based word hunt game. Trace a path through a 4×4 board 
 - Every generated board contains at least 120 possible words.
 - A synchronized board is available worldwide for each two-minute UTC time slot.
 - Each scheduled board can be played once per browser; if a round ends before the slot changes, the next-board button counts down until the following slot.
-- Use **Copy board link** in the end-of-game results to challenge someone with the exact same board.
+- Use **Share** in the end-of-game results to send your score and an exact-board challenge through the device share menu.
 
 ## Scheduled boards
 
@@ -28,7 +28,7 @@ The `Generate scheduled boards` GitHub Actions workflow runs this command daily,
 
 ## Shared board links
 
-Each generated board is shuffled and encoded into an opaque URL fragment. This keeps the letters from being readable in the link while allowing anyone with the complete URL to play the same board. Shared links work over HTTP and HTTPS.
+Each generated board is shuffled and encoded into an opaque URL fragment. This keeps the letters from being readable in the link while allowing anyone with the complete URL to play the same board. Shared links work over HTTP and HTTPS. If a browser opens a board it has already completed, the saved game results are shown instead of allowing the board to be replayed.
 
 This encoding prevents casual spoilers, but it is not intended as a security boundary: because the browser can decode the board, a determined technical user can do the same.
 

@@ -10,6 +10,7 @@
   const BOARD_MANIFEST_URL = 'boards/manifest.json';
   const EMERGENCY_BOARD_URL = 'boards/emergency-v1.json';
   const PLAYED_SLOT_KEY = 'word-hunt-played-slot-v1';
+  const BOARD_RESULTS_KEY = 'word-hunt-board-results-v1';
   const $ = (selector) => document.querySelector(selector);
   const boardEl = $('#board');
   const trail = $('#trailLine');
@@ -25,6 +26,7 @@
   const shareButton = $('#shareButton');
   const playButton = $('#playButton');
   const endSheet = $('#endSheet');
+  const endTitle = $('#endTitle');
   const endWordList = $('#endWordList');
   const resultListLabel = $('#resultListLabel');
   const missedWordsButton = $('#missedWordsButton');
@@ -60,6 +62,7 @@
   let slotMilliseconds = DEFAULT_SLOT_MINUTES * 60 * 1000;
   let startingGame = false;
   let playedSlotInMemory = null;
+  let boardResultsInMemory = {};
   const scheduleCache = new Map();
 
   function encodeBase64Url(bytes) {
@@ -153,33 +156,40 @@
     window.history.replaceState(null, '', url);
   }
 
-  async function copyBoardLink() {
+  async function copyShareText(text) {
+    if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(text);
+    const input = document.createElement('textarea');
+    input.value = text;
+    input.style.position = 'fixed';
+    input.style.opacity = '0';
+    document.body.append(input);
+    input.select();
+    let copied = false;
+    try {
+      copied = document.execCommand('copy');
+    } finally {
+      input.remove();
+    }
+    if (!copied) throw new Error('Copy failed.');
+  }
+
+  async function shareBoard() {
     if (!boardLinkReady || !currentBoardLink) return;
+    const message = `I scored ${score.toLocaleString()} points and found ${found.size.toLocaleString()} word${found.size === 1 ? '' : 's'} in Word Hunt. Can you beat me on the same board?`;
     shareButton.disabled = true;
     try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(currentBoardLink);
+      if (typeof navigator.share === 'function') {
+        await navigator.share({ title: 'Word Hunt', text: message, url: currentBoardLink });
+        shareButton.textContent = 'Shared!';
       } else {
-        const input = document.createElement('textarea');
-        input.value = currentBoardLink;
-        input.style.position = 'fixed';
-        input.style.opacity = '0';
-        document.body.append(input);
-        input.select();
-        let copied = false;
-        try {
-          copied = document.execCommand('copy');
-        } finally {
-          input.remove();
-        }
-        if (!copied) throw new Error('Copy failed.');
+        await copyShareText(`${message}\n${currentBoardLink}`);
+        shareButton.textContent = 'Share text copied!';
       }
-      shareButton.textContent = 'Link copied!';
-    } catch (_) {
-      shareButton.textContent = 'Could not copy';
+    } catch (error) {
+      shareButton.textContent = error?.name === 'AbortError' ? 'Share' : 'Could not share';
     }
     window.setTimeout(() => {
-      shareButton.textContent = 'Copy board link';
+      shareButton.textContent = 'Share';
       shareButton.disabled = !boardLinkReady;
     }, 1800);
   }
@@ -261,6 +271,38 @@
     try {
       window.localStorage.setItem(PLAYED_SLOT_KEY, playedSlotInMemory);
     } catch (_) { /* The in-memory value still prevents a replay until reload. */ }
+  }
+
+  function boardResultId(board) {
+    return board.join('');
+  }
+
+  function readBoardResults() {
+    try {
+      const savedResults = JSON.parse(window.localStorage.getItem(BOARD_RESULTS_KEY));
+      if (savedResults && typeof savedResults === 'object') {
+        boardResultsInMemory = savedResults;
+      }
+    } catch (_) { /* Use results retained in memory when storage is unavailable. */ }
+    return boardResultsInMemory;
+  }
+
+  function readBoardResult(board) {
+    const result = readBoardResults()[boardResultId(board)];
+    return result && Array.isArray(result.found) ? result : null;
+  }
+
+  function saveBoardResult(board) {
+    const results = { ...readBoardResults() };
+    results[boardResultId(board)] = {
+      found: [...found],
+      score,
+      playedAt: Date.now()
+    };
+    boardResultsInMemory = results;
+    try {
+      window.localStorage.setItem(BOARD_RESULTS_KEY, JSON.stringify(results));
+    } catch (_) { /* In-memory results still work for the current page session. */ }
   }
 
   function validateSchedule(schedule) {
@@ -630,7 +672,7 @@
     playButton.hidden = true;
     newGameButton.hidden = false;
     shareButton.disabled = false;
-    shareButton.textContent = 'Copy board link';
+    shareButton.textContent = 'Share';
     endSheet.hidden = true;
     timerFill.style.width = '100%';
     timerFill.style.background = '';
@@ -673,6 +715,54 @@
     endSheet.hidden = true;
     renderEmptyBoard();
     updateSelection();
+    updateScheduledControls();
+  }
+
+  function showSavedBoardResult(board, result, solvedWords) {
+    running = false;
+    cancelAnimationFrame(timerFrame);
+    letters = [...board];
+    selected = [];
+    possibleWords = solvedWords;
+    found = new Set(
+      result.found
+        .map((word) => String(word).toLowerCase())
+        .filter((word) => possibleWords.has(word))
+    );
+    const calculatedScore = [...found].reduce((total, word) => total + scoreFor(word), 0);
+    score = Number.isFinite(result.score) && result.score >= 0 ? result.score : calculatedScore;
+    totalPossibleWords = possibleWords.size;
+    showingMissedWords = false;
+    sharedBoard = null;
+    boardLinkReady = true;
+    currentBoardLink = window.location.href;
+    timeLeft = 0;
+    timerEl.textContent = '0:00';
+    timerFill.style.width = '0%';
+    timerFill.style.background = '';
+    scoreEl.textContent = score.toLocaleString();
+    wordCountEl.textContent = found.size.toLocaleString();
+    possibleWordCountEl.textContent = totalPossibleWords.toLocaleString();
+    foundWordsEl.replaceChildren(...[...found].map((word) => {
+      const chip = document.createElement('span');
+      chip.className = 'word-chip';
+      chip.textContent = word.toUpperCase();
+      return chip;
+    }));
+    currentWordEl.textContent = 'BOARD COMPLETE';
+    currentWordEl.classList.add('idle');
+    wordMessageEl.textContent = 'You already played this board';
+    playButton.hidden = true;
+    newGameButton.hidden = false;
+    shareButton.disabled = false;
+    shareButton.textContent = 'Share';
+    endTitle.textContent = 'YOUR RESULTS';
+    $('#finalScore').textContent = score.toLocaleString();
+    $('#endSummary').textContent = `You found ${found.size.toLocaleString()} of ${totalPossibleWords.toLocaleString()} possible word${totalPossibleWords === 1 ? '' : 's'}.`;
+    renderBoard();
+    trail.setAttribute('points', '');
+    endSheet.hidden = false;
+    updateResultWordList();
     updateScheduledControls();
   }
 
@@ -727,6 +817,8 @@
     currentWordEl.textContent = 'TIME IS UP';
     currentWordEl.classList.add('idle');
     wordMessageEl.textContent = 'Start another 80-second hunt';
+    endTitle.textContent = "TIME'S UP";
+    saveBoardResult(letters);
     $('#finalScore').textContent = score.toLocaleString();
     $('#endSummary').textContent = `You found ${found.size.toLocaleString()} of ${totalPossibleWords.toLocaleString()} possible word${totalPossibleWords === 1 ? '' : 's'}.`;
     showingMissedWords = false;
@@ -795,7 +887,7 @@
     showingMissedWords = !showingMissedWords;
     updateResultWordList();
   });
-  shareButton.addEventListener('click', copyBoardLink);
+  shareButton.addEventListener('click', shareBoard);
   soundButton.addEventListener('click', () => {
     soundOn = !soundOn;
     soundButton.setAttribute('aria-pressed', String(soundOn));
@@ -818,13 +910,24 @@
   dictionaryRequest
     .then((text) => {
       makeDictionary(text);
-      if (sharedBoard && solveBoard(sharedBoard).size < MIN_BOARD_WORDS) {
-        sharedBoard = null;
-        boardLinkReady = false;
-        sharedLinkInvalid = true;
+      let sharedBoardWords = null;
+      let savedSharedResult = null;
+      if (sharedBoard) {
+        sharedBoardWords = solveBoard(sharedBoard);
+        if (sharedBoardWords.size < MIN_BOARD_WORDS) {
+          sharedBoard = null;
+          boardLinkReady = false;
+          sharedLinkInvalid = true;
+        } else {
+          savedSharedResult = readBoardResult(sharedBoard);
+        }
       }
       dictionaryReady = true;
-      updateScheduledControls();
+      if (savedSharedResult) {
+        showSavedBoardResult(sharedBoard, savedSharedResult, sharedBoardWords);
+      } else {
+        updateScheduledControls();
+      }
       $('#dictionaryNote').textContent = `${dictionary.size.toLocaleString()} words from the open Scrabble word list`;
     })
     .catch(() => {
