@@ -9,6 +9,7 @@
   const BOARD_HASH_PREFIX = '#board=';
   const BOARD_MANIFEST_URL = 'boards/manifest.json';
   const EMERGENCY_BOARD_URL = 'boards/emergency-v1.json';
+  const VERSION_URL = 'version.json';
   const PLAYED_SLOT_KEY = 'word-hunt-played-slot-v1';
   const BOARD_RESULTS_KEY = 'word-hunt-board-results-v1';
   const $ = (selector) => document.querySelector(selector);
@@ -32,6 +33,7 @@
   const missedWordsButton = $('#missedWordsButton');
   const resultNewGameButton = $('#resultNewGameButton');
   const soundButton = $('#soundButton');
+  const versionEl = $('#version');
 
   let dictionary = new Set();
   let prefixes = new Set();
@@ -64,6 +66,18 @@
   let playedSlotInMemory = null;
   let boardResultsInMemory = {};
   const scheduleCache = new Map();
+
+  async function loadVersion() {
+    try {
+      const response = await fetch(VERSION_URL, { cache: 'no-store' });
+      if (!response.ok) throw new Error('Version could not be loaded.');
+      const version = await response.json();
+      if (!/^[0-9a-f]{7,40}$/i.test(version?.commit)) throw new Error('Invalid version.');
+      versionEl.textContent = `Version ${version.commit}`;
+    } catch (_) {
+      versionEl.textContent = 'Version unavailable';
+    }
+  }
 
   function encodeBase64Url(bytes) {
     const binary = String.fromCharCode(...bytes);
@@ -369,6 +383,15 @@
       && !startingGame;
   }
 
+  function updateBoardButton(button, available, countdown, availableLabel) {
+    const label = button.querySelector('.button-label');
+    const countdownEl = button.querySelector('.button-countdown');
+    button.disabled = !available;
+    label.textContent = available ? availableLabel : 'Next board in';
+    countdownEl.textContent = available ? '' : countdown;
+    countdownEl.hidden = available;
+  }
+
   function updateScheduledControls() {
     const timestamp = serverNow();
     const countdown = formatBoardCountdown(timestamp);
@@ -400,12 +423,10 @@
     }
 
     if (!newGameButton.hidden) {
-      newGameButton.disabled = !available;
-      newGameButton.textContent = available ? 'Play new board' : `Next board in ${countdown}`;
+      updateBoardButton(newGameButton, available, countdown, 'Play new board');
     }
     if (!endSheet.hidden) {
-      resultNewGameButton.disabled = !available;
-      resultNewGameButton.textContent = available ? 'New game' : `Next board in ${countdown}`;
+      updateBoardButton(resultNewGameButton, available, countdown, 'New game');
     }
   }
 
@@ -710,7 +731,8 @@
     playButton.hidden = false;
     playButton.disabled = true;
     newGameButton.hidden = true;
-    newGameButton.textContent = 'New board';
+    newGameButton.querySelector('.button-label').textContent = 'New board';
+    newGameButton.querySelector('.button-countdown').hidden = true;
     shareButton.disabled = true;
     endSheet.hidden = true;
     renderEmptyBoard();
@@ -928,14 +950,13 @@
       } else {
         updateScheduledControls();
       }
-      $('#dictionaryNote').textContent = `${dictionary.size.toLocaleString()} words from the open Scrabble word list`;
     })
     .catch(() => {
       dictionaryError = true;
-      $('#dictionaryNote').textContent = 'Could not load dictionary. Please refresh and try again.';
       updateScheduledControls();
     });
 
+  void loadVersion();
   void initializeBoardSchedule();
   window.setInterval(() => {
     if (boardManifest && !scheduledBoardIsCurrent() && !scheduleRequest) {

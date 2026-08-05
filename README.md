@@ -32,6 +32,16 @@ Each generated board is shuffled and encoded into an opaque URL fragment. This k
 
 This encoding prevents casual spoilers, but it is not intended as a security boundary: because the browser can decode the board, a determined technical user can do the same.
 
+## Versioning
+
+The version shown at the bottom of the game is the short Git commit hash. Generate `version.json` after committing changes and before deploying:
+
+```bash
+node scripts/write-version.mjs
+```
+
+Keep the generated `version.json` beside `index.html` in the deployment artifact. See [AGENT.md](AGENT.md) for the release workflow.
+
 ## Run locally
 
 This is a static site, but it must be served over HTTP so the game can load `dictionary.csv`.
@@ -52,7 +62,7 @@ For example: `http://192.168.1.25:8080`.
 
 ## Deploy
 
-Upload the project folder to any static host, such as Netlify Drop, GitHub Pages, or Cloudflare Pages. Ensure `dictionary.csv` is deployed beside `index.html`.
+Upload the project folder to any static host, such as Netlify Drop, GitHub Pages, or Cloudflare Pages. Ensure `dictionary.csv` and the generated `version.json` are deployed beside `index.html`.
 
 ## Dictionary
 
@@ -66,3 +76,4 @@ See [DICTIONARY.md](DICTIONARY.md) for the bundled word-list source and validati
 - `dictionary.csv` — local word list
 - `boards/` — rolling weekly schedules and permanent emergency fallback
 - `scripts/generate-board-schedules.mjs` — deterministic schedule generator
+- `scripts/write-version.mjs` — writes the current Git commit to `version.json`
