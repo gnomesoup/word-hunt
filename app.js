@@ -30,6 +30,7 @@
   let selected = [];
   let found = new Set();
   let score = 0;
+  let totalPossibleWords = 0;
   let running = false;
   let timeLeft = GAME_SECONDS;
   let timerFrame = 0;
@@ -377,7 +378,7 @@
 
     const usesSharedBoard = Boolean(sharedBoard);
     const nextBoard = usesSharedBoard ? [...sharedBoard] : makePlayableBoard();
-    const totalPossibleWords = solveBoard(nextBoard).size;
+    totalPossibleWords = solveBoard(nextBoard).size;
     sharedBoard = null;
     if (!usesSharedBoard) updateBoardUrl(nextBoard);
     boardLinkReady = true;
@@ -440,7 +441,7 @@
     currentWordEl.classList.add('idle');
     wordMessageEl.textContent = 'Start another 90-second hunt';
     $('#finalScore').textContent = score.toLocaleString();
-    $('#endSummary').textContent = `You found ${found.size} word${found.size === 1 ? '' : 's'} in 90 seconds.`;
+    $('#endSummary').textContent = `You found ${found.size.toLocaleString()} of ${totalPossibleWords.toLocaleString()} possible word${totalPossibleWords === 1 ? '' : 's'}.`;
     renderEndWordList();
     endSheet.hidden = false;
     tone('good');
