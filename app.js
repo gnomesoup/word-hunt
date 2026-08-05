@@ -363,7 +363,7 @@
     }
     if (!endSheet.hidden) {
       resultNewGameButton.disabled = !available;
-      resultNewGameButton.textContent = available ? 'Play new board' : `Next board in ${countdown}`;
+      resultNewGameButton.textContent = available ? 'New game' : `Next board in ${countdown}`;
     }
   }
 
@@ -641,6 +641,41 @@
     updateTimer();
   }
 
+  function resetToLobby() {
+    running = false;
+    cancelAnimationFrame(timerFrame);
+    sharedBoard = null;
+    clearSharedBoardHash();
+    letters = [];
+    selected = [];
+    found = new Set();
+    possibleWords = new Set();
+    score = 0;
+    totalPossibleWords = 0;
+    showingMissedWords = false;
+    boardLinkReady = false;
+    currentBoardLink = '';
+    timeLeft = GAME_SECONDS;
+    timerEl.textContent = '1:20';
+    timerFill.style.width = '100%';
+    timerFill.style.background = '';
+    scoreEl.textContent = '0';
+    wordCountEl.textContent = '0';
+    possibleWordCountEl.textContent = '—';
+    foundWordsEl.replaceChildren();
+    endWordList.replaceChildren();
+    wordMessageEl.textContent = '';
+    playButton.hidden = false;
+    playButton.disabled = true;
+    newGameButton.hidden = true;
+    newGameButton.textContent = 'New board';
+    shareButton.disabled = true;
+    endSheet.hidden = true;
+    renderEmptyBoard();
+    updateSelection();
+    updateScheduledControls();
+  }
+
   function renderEndWordList(words, emptyMessage) {
     const rankedWords = [...words].sort((first, second) =>
       scoreFor(second) - scoreFor(first) || first.localeCompare(second)
@@ -755,10 +790,7 @@
   });
   playButton.addEventListener('click', startGame);
   newGameButton.addEventListener('click', startGame);
-  resultNewGameButton.addEventListener('click', () => {
-    sharedBoard = null;
-    startGame();
-  });
+  resultNewGameButton.addEventListener('click', resetToLobby);
   missedWordsButton.addEventListener('click', () => {
     showingMissedWords = !showingMissedWords;
     updateResultWordList();
