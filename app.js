@@ -357,7 +357,9 @@
     const elapsed = (performance.now() - timerStartedAt) / 1000;
     timeLeft = Math.max(0, GAME_SECONDS - elapsed);
     const wholeSeconds = Math.ceil(timeLeft);
-    timerEl.textContent = `0:${String(wholeSeconds).padStart(2, '0')}`;
+    const minutes = Math.floor(wholeSeconds / 60);
+    const seconds = wholeSeconds % 60;
+    timerEl.textContent = `${minutes}:${String(seconds).padStart(2, '0')}`;
     const percent = (timeLeft / GAME_SECONDS) * 100;
     timerFill.style.width = `${percent}%`;
     timerFill.style.background = timeLeft <= 15 ? 'var(--danger)' : '';
