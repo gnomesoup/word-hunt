@@ -15,6 +15,7 @@
   const wordMessageEl = $('#wordMessage');
   const foundWordsEl = $('#foundWords');
   const wordCountEl = $('#wordCount');
+  const possibleWordCountEl = $('#possibleWordCount');
   const newGameButton = $('#newGameButton');
   const shareButton = $('#shareButton');
   const playButton = $('#playButton');
@@ -376,6 +377,7 @@
 
     const usesSharedBoard = Boolean(sharedBoard);
     const nextBoard = usesSharedBoard ? [...sharedBoard] : makePlayableBoard();
+    const totalPossibleWords = solveBoard(nextBoard).size;
     sharedBoard = null;
     if (!usesSharedBoard) updateBoardUrl(nextBoard);
     boardLinkReady = true;
@@ -388,6 +390,7 @@
     running = true;
     scoreEl.textContent = '0';
     wordCountEl.textContent = '0';
+    possibleWordCountEl.textContent = totalPossibleWords.toLocaleString();
     foundWordsEl.replaceChildren();
     wordMessageEl.textContent = 'Find words with 3 or more letters';
     playButton.hidden = true;
