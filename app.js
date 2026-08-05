@@ -21,7 +21,7 @@
   const playButton = $('#playButton');
   const endSheet = $('#endSheet');
   const endWordList = $('#endWordList');
-  const playAgainButton = $('#playAgainButton');
+  const resultNewGameButton = $('#resultNewGameButton');
   const soundButton = $('#soundButton');
 
   let dictionary = new Set();
@@ -372,7 +372,7 @@
     cancelAnimationFrame(timerFrame);
     playButton.disabled = true;
     newGameButton.disabled = true;
-    playAgainButton.disabled = true;
+    resultNewGameButton.disabled = true;
     shareButton.disabled = true;
 
     const usesSharedBoard = Boolean(sharedBoard);
@@ -396,7 +396,7 @@
     playButton.hidden = true;
     newGameButton.hidden = false;
     newGameButton.disabled = false;
-    playAgainButton.disabled = false;
+    resultNewGameButton.disabled = false;
     shareButton.disabled = false;
     shareButton.textContent = 'Copy board link';
     endSheet.hidden = true;
@@ -470,7 +470,10 @@
   window.addEventListener('resize', updateTrail);
   playButton.addEventListener('click', startGame);
   newGameButton.addEventListener('click', startGame);
-  playAgainButton.addEventListener('click', startGame);
+  resultNewGameButton.addEventListener('click', () => {
+    sharedBoard = null;
+    startGame();
+  });
   shareButton.addEventListener('click', copyBoardLink);
   soundButton.addEventListener('click', () => {
     soundOn = !soundOn;
