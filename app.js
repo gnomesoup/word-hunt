@@ -272,7 +272,7 @@
     const normalizedWord = word.toLowerCase();
     const isWord = word.length >= 3 && dictionary.has(normalizedWord);
     const isMatched = isWord && found.has(normalizedWord);
-    currentWordEl.textContent = word || (running ? 'SWIPE TO HUNT' : 'Press play to hunt');
+    currentWordEl.textContent = word || (running ? 'SWIPE TO HUNT' : 'PRESS PLAY TO HUNT');
     currentWordEl.classList.toggle('idle', selected.length === 0);
     if (selected.length) {
       if (word.length < 3) {
@@ -311,7 +311,16 @@
   }
 
   function addTile(index) {
-    if (!running || selected.includes(index)) return;
+    if (!running) return;
+    const selectedPosition = selected.indexOf(index);
+    if (selectedPosition !== -1) {
+      if (selectedPosition === selected.length - 2) {
+        selected.pop();
+        tone('tap');
+        updateSelection();
+      }
+      return;
+    }
     if (selected.length) {
       const previous = selected[selected.length - 1];
       if (!neighbors(previous).includes(index)) return;
