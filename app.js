@@ -4,6 +4,7 @@
   const GAME_SECONDS = 80;
   const GRID_SIZE = 4;
   const MIN_BOARD_WORDS = 120;
+  const DIAGONAL_SWIPE_TOLERANCE = 16;
   const BOARD_HASH_PREFIX = '#board=';
   const letterBag = 'EEEEEEEEEEEEAAAAAAAAAIIIIIIIIOOOOOOOONNNNNNRRRRRRTTTTTTLLLLSSSSUUUUDDDDGGGBBCCMMPPFFHHVVWWYYKJXQZ';
   const $ = (selector) => document.querySelector(selector);
@@ -476,10 +477,33 @@
     tone('good');
   }
 
-  function tileAtPoint(x, y) {
+  function tileAtPoint(x, y, diagonalFrom = null) {
     const element = document.elementFromPoint(x, y);
     const tile = element?.closest?.('.tile');
-    return tile && boardEl.contains(tile) ? Number(tile.dataset.index) : null;
+    if (tile && boardEl.contains(tile)) return Number(tile.dataset.index);
+    if (diagonalFrom === null) return null;
+
+    const fromRow = Math.floor(diagonalFrom / GRID_SIZE);
+    const fromColumn = diagonalFrom % GRID_SIZE;
+    let closestIndex = null;
+    let closestDistance = Infinity;
+    for (const index of neighbors(diagonalFrom)) {
+      const row = Math.floor(index / GRID_SIZE);
+      const column = index % GRID_SIZE;
+      if (row === fromRow || column === fromColumn) continue;
+      const bounds = boardEl.children[index].getBoundingClientRect();
+      if (x < bounds.left - DIAGONAL_SWIPE_TOLERANCE
+        || x > bounds.right + DIAGONAL_SWIPE_TOLERANCE
+        || y < bounds.top - DIAGONAL_SWIPE_TOLERANCE
+        || y > bounds.bottom + DIAGONAL_SWIPE_TOLERANCE) continue;
+      const distance = (x - bounds.left - bounds.width / 2) ** 2
+        + (y - bounds.top - bounds.height / 2) ** 2;
+      if (distance < closestDistance) {
+        closestIndex = index;
+        closestDistance = distance;
+      }
+    }
+    return closestIndex;
   }
 
   boardEl.addEventListener('pointerdown', (event) => {
@@ -492,7 +516,7 @@
   });
   boardEl.addEventListener('pointermove', (event) => {
     if (!selected.length || !running) return;
-    const index = tileAtPoint(event.clientX, event.clientY);
+    const index = tileAtPoint(event.clientX, event.clientY, selected[selected.length - 1]);
     if (index !== null) addTile(index);
   });
   boardEl.addEventListener('pointerup', submitSelection);
