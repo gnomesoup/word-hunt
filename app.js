@@ -22,6 +22,8 @@
   const playButton = $('#playButton');
   const endSheet = $('#endSheet');
   const endWordList = $('#endWordList');
+  const resultListLabel = $('#resultListLabel');
+  const missedWordsButton = $('#missedWordsButton');
   const resultNewGameButton = $('#resultNewGameButton');
   const soundButton = $('#soundButton');
 
@@ -30,8 +32,10 @@
   let letters = [];
   let selected = [];
   let found = new Set();
+  let possibleWords = new Set();
   let score = 0;
   let totalPossibleWords = 0;
+  let showingMissedWords = false;
   let running = false;
   let timeLeft = GAME_SECONDS;
   let timerFrame = 0;
@@ -368,10 +372,12 @@
     newGameButton.disabled = true;
     resultNewGameButton.disabled = true;
     shareButton.disabled = true;
+    missedWordsButton.disabled = true;
 
     const usesSharedBoard = Boolean(sharedBoard);
     const nextBoard = usesSharedBoard ? [...sharedBoard] : makePlayableBoard();
-    totalPossibleWords = solveBoard(nextBoard).size;
+    possibleWords = solveBoard(nextBoard);
+    totalPossibleWords = possibleWords.size;
     sharedBoard = null;
     if (!usesSharedBoard) updateBoardUrl(nextBoard);
     boardLinkReady = true;
@@ -402,8 +408,8 @@
     updateTimer();
   }
 
-  function renderEndWordList() {
-    const rankedWords = [...found].sort((first, second) =>
+  function renderEndWordList(words, emptyMessage) {
+    const rankedWords = [...words].sort((first, second) =>
       scoreFor(second) - scoreFor(first) || first.localeCompare(second)
     );
     const items = rankedWords.map((word) => {
@@ -418,10 +424,30 @@
     if (!items.length) {
       const emptyItem = document.createElement('li');
       emptyItem.className = 'empty-results';
-      emptyItem.textContent = 'No words found this round.';
+      emptyItem.textContent = emptyMessage;
       items.push(emptyItem);
     }
     endWordList.replaceChildren(...items);
+    endWordList.scrollTop = 0;
+  }
+
+  function updateResultWordList() {
+    const missedWords = [...possibleWords].filter((word) => !found.has(word));
+    if (showingMissedWords) {
+      resultListLabel.textContent = 'MISSED WORDS';
+      endWordList.setAttribute('aria-label', 'Missed words ranked by score');
+      renderEndWordList(missedWords, 'You found every possible word!');
+      missedWordsButton.textContent = `Show found words (${found.size.toLocaleString()})`;
+    } else {
+      resultListLabel.textContent = 'FOUND WORDS';
+      endWordList.setAttribute('aria-label', 'Words found ranked by score');
+      renderEndWordList(found, 'No words found this round.');
+      missedWordsButton.textContent = missedWords.length
+        ? `Show missed words (${missedWords.length.toLocaleString()})`
+        : 'No missed words';
+    }
+    missedWordsButton.disabled = !showingMissedWords && missedWords.length === 0;
+    missedWordsButton.setAttribute('aria-pressed', String(showingMissedWords));
   }
 
   function finishGame() {
@@ -435,7 +461,8 @@
     wordMessageEl.textContent = 'Start another 80-second hunt';
     $('#finalScore').textContent = score.toLocaleString();
     $('#endSummary').textContent = `You found ${found.size.toLocaleString()} of ${totalPossibleWords.toLocaleString()} possible word${totalPossibleWords === 1 ? '' : 's'}.`;
-    renderEndWordList();
+    showingMissedWords = false;
+    updateResultWordList();
     endSheet.hidden = false;
     tone('good');
   }
@@ -467,6 +494,10 @@
   resultNewGameButton.addEventListener('click', () => {
     sharedBoard = null;
     startGame();
+  });
+  missedWordsButton.addEventListener('click', () => {
+    showingMissedWords = !showingMissedWords;
+    updateResultWordList();
   });
   shareButton.addEventListener('click', copyBoardLink);
   soundButton.addEventListener('click', () => {
