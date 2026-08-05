@@ -5,8 +5,11 @@
   const GRID_SIZE = 4;
   const MIN_BOARD_WORDS = 120;
   const DIAGONAL_SWIPE_TOLERANCE = 16;
+  const DEFAULT_SLOT_MINUTES = 2;
   const BOARD_HASH_PREFIX = '#board=';
-  const letterBag = 'EEEEEEEEEEEEAAAAAAAAAIIIIIIIIOOOOOOOONNNNNNRRRRRRTTTTTTLLLLSSSSUUUUDDDDGGGBBCCMMPPFFHHVVWWYYKJXQZ';
+  const BOARD_MANIFEST_URL = 'boards/manifest.json';
+  const EMERGENCY_BOARD_URL = 'boards/emergency-v1.json';
+  const PLAYED_SLOT_KEY = 'word-hunt-played-slot-v1';
   const $ = (selector) => document.querySelector(selector);
   const boardEl = $('#board');
   const trail = $('#trailLine');
@@ -42,14 +45,22 @@
   let timerFrame = 0;
   let timerStartedAt = 0;
   let dictionaryReady = false;
+  let dictionaryError = false;
+  let sharedLinkInvalid = false;
   let sharedBoard = null;
   let boardLinkReady = false;
+  let currentBoardLink = '';
   let soundOn = true;
   let audioContext;
-
-  function randomLetter() {
-    return letterBag[Math.floor(Math.random() * letterBag.length)];
-  }
+  let boardManifest = null;
+  let scheduledBoard = null;
+  let scheduleRequest = null;
+  let scheduleError = false;
+  let clockOffset = 0;
+  let slotMilliseconds = DEFAULT_SLOT_MINUTES * 60 * 1000;
+  let startingGame = false;
+  let playedSlotInMemory = null;
+  const scheduleCache = new Map();
 
   function encodeBase64Url(bytes) {
     const binary = String.fromCharCode(...bytes);
@@ -129,21 +140,28 @@
     return values.map((value) => String.fromCharCode(65 + value));
   }
 
-  function updateBoardUrl(board) {
+  function makeBoardLink(board) {
     const url = new URL(window.location.href);
     url.hash = `board=${encodeBoard(board)}`;
+    return url.href;
+  }
+
+  function clearSharedBoardHash() {
+    if (!window.location.hash.startsWith(BOARD_HASH_PREFIX)) return;
+    const url = new URL(window.location.href);
+    url.hash = '';
     window.history.replaceState(null, '', url);
   }
 
   async function copyBoardLink() {
-    if (!boardLinkReady) return;
+    if (!boardLinkReady || !currentBoardLink) return;
     shareButton.disabled = true;
     try {
       if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(window.location.href);
+        await navigator.clipboard.writeText(currentBoardLink);
       } else {
         const input = document.createElement('textarea');
-        input.value = window.location.href;
+        input.value = currentBoardLink;
         input.style.position = 'fixed';
         input.style.opacity = '0';
         document.body.append(input);
@@ -211,10 +229,193 @@
     return answers;
   }
 
-  function makePlayableBoard() {
-    while (true) {
-      const candidate = Array.from({ length: GRID_SIZE ** 2 }, randomLetter);
-      if (solveBoard(candidate).size >= MIN_BOARD_WORDS) return candidate;
+  function serverNow() {
+    return Date.now() + clockOffset;
+  }
+
+  function weekStartUtc(timestamp) {
+    const date = new Date(timestamp);
+    const daysSinceMonday = (date.getUTCDay() + 6) % 7;
+    return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() - daysSinceMonday);
+  }
+
+  function currentSlotStart(timestamp = serverNow()) {
+    return Math.floor(timestamp / slotMilliseconds) * slotMilliseconds;
+  }
+
+  function formatBoardCountdown(timestamp = serverNow()) {
+    const seconds = Math.max(0, Math.ceil((currentSlotStart(timestamp) + slotMilliseconds - timestamp) / 1000));
+    return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+  }
+
+  function readPlayedSlot() {
+    try {
+      return window.localStorage.getItem(PLAYED_SLOT_KEY) || playedSlotInMemory;
+    } catch (_) {
+      return playedSlotInMemory;
+    }
+  }
+
+  function markSlotPlayed(slotStart) {
+    playedSlotInMemory = String(slotStart);
+    try {
+      window.localStorage.setItem(PLAYED_SLOT_KEY, playedSlotInMemory);
+    } catch (_) { /* The in-memory value still prevents a replay until reload. */ }
+  }
+
+  function validateSchedule(schedule) {
+    return schedule?.version === 1
+      && schedule.timeZone === 'UTC'
+      && schedule.slotMinutes * 60 * 1000 === slotMilliseconds
+      && Array.isArray(schedule.boards)
+      && schedule.boards.length === 7 * 24 * 60 / schedule.slotMinutes;
+  }
+
+  async function fetchSchedule(source) {
+    if (!scheduleCache.has(source.file)) {
+      const request = fetch(source.file).then(async (response) => {
+        if (!response.ok) throw new Error('Board schedule could not be loaded.');
+        const schedule = await response.json();
+        if (!validateSchedule(schedule)) throw new Error('Invalid board schedule.');
+        return schedule;
+      });
+      scheduleCache.set(source.file, request);
+    }
+    try {
+      return await scheduleCache.get(source.file);
+    } catch (error) {
+      scheduleCache.delete(source.file);
+      throw error;
+    }
+  }
+
+  async function resolveScheduledBoard(timestamp) {
+    const currentWeekStart = weekStartUtc(timestamp);
+    const weeks = [...(boardManifest?.weeks || [])];
+    const currentWeek = weeks.find((week) => Date.parse(week.startsAt) === currentWeekStart);
+    const archivedWeeks = weeks
+      .filter((week) => Date.parse(week.startsAt) < currentWeekStart)
+      .sort((first, second) => Date.parse(second.startsAt) - Date.parse(first.startsAt));
+    const emergency = boardManifest?.emergency || { id: 'emergency-v1', file: EMERGENCY_BOARD_URL };
+    const sources = [currentWeek, ...archivedWeeks, emergency].filter(Boolean);
+    const boardIndex = Math.floor((timestamp - currentWeekStart) / slotMilliseconds);
+
+    for (const source of sources) {
+      try {
+        const schedule = await fetchSchedule(source);
+        const board = schedule.boards[boardIndex];
+        if (!/^[A-Z]{16}$/.test(board)) continue;
+        return {
+          letters: [...board],
+          slotStart: currentSlotStart(timestamp),
+          sourceId: source.id,
+          fallback: source !== currentWeek
+        };
+      } catch (_) { /* Try the next archived schedule. */ }
+    }
+    throw new Error('No board schedules are available.');
+  }
+
+  function scheduledBoardIsCurrent(timestamp = serverNow()) {
+    return scheduledBoard?.slotStart === currentSlotStart(timestamp);
+  }
+
+  function canStartScheduledBoard(timestamp = serverNow()) {
+    return dictionaryReady
+      && scheduledBoardIsCurrent(timestamp)
+      && readPlayedSlot() !== String(scheduledBoard.slotStart)
+      && !startingGame;
+  }
+
+  function updateScheduledControls() {
+    const timestamp = serverNow();
+    const countdown = formatBoardCountdown(timestamp);
+    const current = scheduledBoardIsCurrent(timestamp);
+    const consumed = current && readPlayedSlot() === String(scheduledBoard.slotStart);
+    const available = canStartScheduledBoard(timestamp);
+
+    if (!running && !playButton.hidden) {
+      if (dictionaryError) {
+        playButton.disabled = true;
+        wordMessageEl.textContent = 'Dictionary unavailable';
+      } else if (sharedBoard) {
+        playButton.disabled = !dictionaryReady || startingGame;
+        if (dictionaryReady) wordMessageEl.textContent = 'Shared board — press play to hunt';
+      } else {
+        playButton.disabled = !available;
+        if (!boardManifest || scheduleRequest) {
+          wordMessageEl.textContent = 'Loading the scheduled board';
+        } else if (scheduleError || !current) {
+          wordMessageEl.textContent = 'Board schedule unavailable — retrying';
+        } else if (consumed) {
+          wordMessageEl.textContent = `Next board available in ${countdown}`;
+        } else if (sharedLinkInvalid) {
+          wordMessageEl.textContent = `Invalid shared link · Board resets in ${countdown}`;
+        } else {
+          wordMessageEl.textContent = `${scheduledBoard.fallback ? 'Archive board' : 'Board'} resets in ${countdown}`;
+        }
+      }
+    }
+
+    if (!newGameButton.hidden) {
+      newGameButton.disabled = !available;
+      newGameButton.textContent = available ? 'Play new board' : `Next board in ${countdown}`;
+    }
+    if (!endSheet.hidden) {
+      resultNewGameButton.disabled = !available;
+      resultNewGameButton.textContent = available ? 'Play new board' : `Next board in ${countdown}`;
+    }
+  }
+
+  function syncScheduledBoard() {
+    const timestamp = serverNow();
+    if (scheduledBoardIsCurrent(timestamp)) return Promise.resolve(scheduledBoard);
+    if (scheduleRequest) return scheduleRequest;
+    scheduleError = false;
+    scheduleRequest = resolveScheduledBoard(timestamp)
+      .then((board) => {
+        scheduledBoard = board;
+        return board;
+      })
+      .catch((error) => {
+        scheduleError = true;
+        throw error;
+      })
+      .finally(() => {
+        scheduleRequest = null;
+        updateScheduledControls();
+      });
+    updateScheduledControls();
+    return scheduleRequest;
+  }
+
+  async function initializeBoardSchedule() {
+    const requestedAt = Date.now();
+    try {
+      const response = await fetch(`${BOARD_MANIFEST_URL}?t=${requestedAt}`, { cache: 'no-store' });
+      const receivedAt = Date.now();
+      if (!response.ok) throw new Error('Board manifest could not be loaded.');
+      const serverDate = Date.parse(response.headers.get('Date'));
+      if (Number.isFinite(serverDate)) clockOffset = serverDate - (requestedAt + receivedAt) / 2;
+      const manifest = await response.json();
+      if (manifest?.version !== 1
+        || manifest.timeZone !== 'UTC'
+        || !Array.isArray(manifest.weeks)) throw new Error('Invalid board manifest.');
+      boardManifest = manifest;
+      slotMilliseconds = (manifest.slotMinutes || DEFAULT_SLOT_MINUTES) * 60 * 1000;
+    } catch (_) {
+      boardManifest = {
+        version: 1,
+        timeZone: 'UTC',
+        slotMinutes: DEFAULT_SLOT_MINUTES,
+        weeks: [],
+        emergency: { id: 'emergency-v1', file: EMERGENCY_BOARD_URL }
+      };
+    }
+    try {
+      await syncScheduledBoard();
+    } catch (_) {
+      updateScheduledControls();
     }
   }
 
@@ -374,8 +575,33 @@
     else if (running) finishGame();
   }
 
-  function startGame() {
-    if (!dictionaryReady) return;
+  async function startGame() {
+    if (!dictionaryReady || startingGame) return;
+    startingGame = true;
+    updateScheduledControls();
+
+    const usesSharedBoard = Boolean(sharedBoard);
+    let nextBoard;
+    if (usesSharedBoard) {
+      nextBoard = [...sharedBoard];
+    } else {
+      try {
+        await syncScheduledBoard();
+        if (!scheduledBoardIsCurrent()
+          || readPlayedSlot() === String(scheduledBoard.slotStart)) return;
+        markSlotPlayed(scheduledBoard.slotStart);
+        nextBoard = [...scheduledBoard.letters];
+        clearSharedBoardHash();
+      } catch (_) {
+        scheduleError = true;
+        return;
+      } finally {
+        startingGame = false;
+        updateScheduledControls();
+      }
+    }
+    startingGame = false;
+
     running = false;
     cancelAnimationFrame(timerFrame);
     playButton.disabled = true;
@@ -384,12 +610,10 @@
     shareButton.disabled = true;
     missedWordsButton.disabled = true;
 
-    const usesSharedBoard = Boolean(sharedBoard);
-    const nextBoard = usesSharedBoard ? [...sharedBoard] : makePlayableBoard();
     possibleWords = solveBoard(nextBoard);
     totalPossibleWords = possibleWords.size;
     sharedBoard = null;
-    if (!usesSharedBoard) updateBoardUrl(nextBoard);
+    currentBoardLink = makeBoardLink(nextBoard);
     boardLinkReady = true;
 
     letters = nextBoard;
@@ -405,8 +629,6 @@
     wordMessageEl.textContent = 'Find words with 3 or more letters';
     playButton.hidden = true;
     newGameButton.hidden = false;
-    newGameButton.disabled = false;
-    resultNewGameButton.disabled = false;
     shareButton.disabled = false;
     shareButton.textContent = 'Copy board link';
     endSheet.hidden = true;
@@ -414,6 +636,7 @@
     timerFill.style.background = '';
     renderBoard();
     updateSelection();
+    updateScheduledControls();
     timerStartedAt = performance.now();
     updateTimer();
   }
@@ -474,6 +697,7 @@
     showingMissedWords = false;
     endSheet.hidden = false;
     updateResultWordList();
+    updateScheduledControls();
     tone('good');
   }
 
@@ -522,6 +746,13 @@
   boardEl.addEventListener('pointerup', submitSelection);
   boardEl.addEventListener('pointercancel', clearSelection);
   window.addEventListener('resize', updateTrail);
+  window.addEventListener('storage', updateScheduledControls);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+      void syncScheduledBoard().catch(() => {});
+      updateScheduledControls();
+    }
+  });
   playButton.addEventListener('click', startGame);
   newGameButton.addEventListener('click', startGame);
   resultNewGameButton.addEventListener('click', () => {
@@ -545,7 +776,6 @@
     if (!response.ok) throw new Error('Dictionary could not be loaded.');
     return response.text();
   });
-  let sharedLinkInvalid = false;
   try {
     sharedBoard = decodeSharedBoard();
     boardLinkReady = Boolean(sharedBoard);
@@ -562,15 +792,20 @@
         sharedLinkInvalid = true;
       }
       dictionaryReady = true;
-      playButton.disabled = false;
-      newGameButton.disabled = false;
-      wordMessageEl.textContent = sharedLinkInvalid
-        ? 'Invalid shared link — press play for a new board'
-        : '';
+      updateScheduledControls();
       $('#dictionaryNote').textContent = `${dictionary.size.toLocaleString()} words from the open Scrabble word list`;
     })
     .catch(() => {
+      dictionaryError = true;
       $('#dictionaryNote').textContent = 'Could not load dictionary. Please refresh and try again.';
-      wordMessageEl.textContent = 'Dictionary unavailable';
+      updateScheduledControls();
     });
+
+  void initializeBoardSchedule();
+  window.setInterval(() => {
+    if (boardManifest && !scheduledBoardIsCurrent() && !scheduleRequest) {
+      void syncScheduledBoard().catch(() => {});
+    }
+    updateScheduledControls();
+  }, 250);
 })();

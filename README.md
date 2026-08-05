@@ -10,7 +10,21 @@ A mobile-first, browser-based word hunt game. Trace a path through a 4×4 board 
 - Every submitted word is validated against the bundled English Scrabble word-game list.
 - Longer words earn more points.
 - Every generated board contains at least 120 possible words.
+- A synchronized board is available worldwide for each two-minute UTC time slot.
+- Each scheduled board can be played once per browser; if a round ends before the slot changes, the next-board button counts down until the following slot.
 - Use **Copy board link** in the end-of-game results to challenge someone with the exact same board.
+
+## Scheduled boards
+
+Board schedules are generated ahead of time in `boards/`. All slot and week boundaries use UTC, so local time zones and daylight-saving changes do not affect board selection. The client uses the web server's HTTP date when available so players with slightly different device clocks still select the same slot. If the current week is unavailable, it tries the newest complete archived week and then the bundled emergency schedule.
+
+Generate or refresh the current and upcoming schedules with:
+
+```bash
+node scripts/generate-board-schedules.mjs
+```
+
+The `Generate scheduled boards` GitHub Actions workflow runs this command daily, retains recent weekly archives, and commits updated schedules. Generated schedules contain 5,040 unique boards—one for every two-minute slot in a UTC week.
 
 ## Shared board links
 
@@ -48,5 +62,7 @@ See [DICTIONARY.md](DICTIONARY.md) for the bundled word-list source and validati
 
 - `index.html` — page structure
 - `styles.css` — responsive mobile UI
-- `app.js` — game logic, swipe input, scoring, timer, and validation
+- `app.js` — game logic, scheduled-board loading, swipe input, scoring, timer, and validation
 - `dictionary.csv` — local word list
+- `boards/` — rolling weekly schedules and permanent emergency fallback
+- `scripts/generate-board-schedules.mjs` — deterministic schedule generator

@@ -1,0 +1,35 @@
+name: Generate scheduled boards
+
+on:
+  schedule:
+    - cron: '17 0 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    env:
+      TZ: UTC
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Generate rolling board schedule
+        run: node scripts/generate-board-schedules.mjs
+      - name: Commit updated schedules
+        run: |
+          if git diff --quiet -- boards; then
+            echo "Schedules are already current."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add boards
+          git commit -m "Generate scheduled boards [skip ci]"
+          git push
