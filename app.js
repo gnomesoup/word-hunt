@@ -272,7 +272,7 @@
     const normalizedWord = word.toLowerCase();
     const isWord = word.length >= 3 && dictionary.has(normalizedWord);
     const isMatched = isWord && found.has(normalizedWord);
-    currentWordEl.textContent = word || (running ? 'SWIPE TO HUNT' : 'TAP PLAY TO HUNT');
+    currentWordEl.textContent = word || (running ? 'SWIPE TO HUNT' : 'Press play to hunt');
     currentWordEl.classList.toggle('idle', selected.length === 0);
     if (selected.length) {
       if (word.length < 3) {
@@ -531,11 +531,9 @@
       dictionaryReady = true;
       playButton.disabled = false;
       newGameButton.disabled = false;
-      wordMessageEl.textContent = sharedBoard
-        ? 'Press play to hunt this shared board'
-        : sharedLinkInvalid
-          ? 'Invalid shared link — press play for a new board'
-          : 'Press play when you are ready';
+      wordMessageEl.textContent = sharedLinkInvalid
+        ? 'Invalid shared link — press play for a new board'
+        : '';
       $('#dictionaryNote').textContent = `${dictionary.size.toLocaleString()} words from the open Scrabble word list`;
     })
     .catch(() => {
