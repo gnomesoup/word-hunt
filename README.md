@@ -78,3 +78,4 @@ See [DICTIONARY.md](DICTIONARY.md) for the bundled word-list source and validati
 - `scripts/generate-board-schedules.mjs` — deterministic schedule generator
 - `package.json` — semantic application version
 - `scripts/write-version.mjs` — writes the semantic version and Git commit to `version.json`
+- `.pi/extensions/push-version.ts` — `/push` release command with patch, minor, and major bumps
