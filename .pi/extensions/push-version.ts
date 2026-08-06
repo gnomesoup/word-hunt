@@ -28,9 +28,32 @@ function bumpVersion(version: string, change: VersionChange): string {
 
 export default function (pi: ExtensionAPI) {
   pi.registerCommand("push", {
-    description: "Bump the semantic version, commit changes, and push them",
+    description: "Commit uncommitted work, bump the semantic version, and push",
     handler: async (_args, ctx) => {
       if (!ctx.hasUI) return;
+
+      ctx.ui.setStatus("push-version", "Checking for uncommitted work...");
+      try {
+        const status = await pi.exec("git", ["status", "--porcelain"]);
+        if (status.code !== 0) {
+          throw new Error(status.stderr.trim() || "Could not check the Git worktree.");
+        }
+        if (status.stdout.trim()) {
+          const staged = await pi.exec("git", ["add", "-A"]);
+          if (staged.code !== 0) {
+            throw new Error(staged.stderr.trim() || "Could not stage uncommitted work.");
+          }
+
+          const checkpoint = await pi.exec("git", ["commit", "-m", "Checkpoint before version push"]);
+          if (checkpoint.code !== 0) {
+            throw new Error(checkpoint.stderr.trim() || "Could not commit uncommitted work.");
+          }
+        }
+      } catch (error) {
+        ctx.ui.notify(`Version push failed: ${error instanceof Error ? error.message : String(error)}`, "error");
+        ctx.ui.setStatus("push-version", undefined);
+        return;
+      }
 
       const choice = await ctx.ui.select("Version change (Patch is the default):", [
         "Patch",
@@ -39,6 +62,7 @@ export default function (pi: ExtensionAPI) {
       ]);
       if (!choice) {
         ctx.ui.notify("Version push cancelled.", "info");
+        ctx.ui.setStatus("push-version", undefined);
         return;
       }
 
@@ -54,21 +78,7 @@ export default function (pi: ExtensionAPI) {
       packageJson.version = nextVersion;
       await writeFile(packagePath, `${JSON.stringify(packageJson, null, 2)}\n`, "utf8");
 
-      const entries = ctx.sessionManager.getEntries();
-      const assistantText = entries
-        .slice()
-        .reverse()
-        .find((entry) => entry.type === "message" && entry.message.role === "assistant")?.message.content;
-      const commitMessage = (Array.isArray(assistantText)
-        ? assistantText
-            .filter((part): part is { type: "text"; text: string } => part.type === "text")
-            .map((part) => part.text)
-            .join("\n")
-        : typeof assistantText === "string" ? assistantText : "")
-        .split(/\r?\n/)
-        .map((line) => line.replace(/^\s*(?:[-*]\s+|#+\s*)/, "").trim())
-        .find((line) => line && !/^implemented:?$/i.test(line) && !/^committed as\b/i.test(line))
-        ?.slice(0, 72) || `Update application for v${nextVersion}`;
+      const commitMessage = `Bump version to v${nextVersion}`;
 
       ctx.ui.setStatus("push-version", `Preparing v${nextVersion}...`);
       try {
