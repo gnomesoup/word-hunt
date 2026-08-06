@@ -2,7 +2,7 @@
 
 ## Versioning
 
-The version shown in the game footer is the short Git commit hash. It is generated into `version.json`, which is intentionally ignored and should not be committed.
+The version shown in the game footer is the semantic version from `package.json`. The generated `version.json` also includes the short Git commit for deployment diagnostics. It is intentionally ignored and should not be committed.
 
 After committing changes, generate the version file before previewing or deploying the static site:
 

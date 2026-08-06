@@ -1,5 +1,0 @@
-SHELL=/bin/sh
-PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-
-# Refresh the current and upcoming UTC board schedules every day at 00:17 UTC.
-17 0 * * * root cd /app && /usr/local/bin/node /app/scripts/generate-board-schedules.mjs >> /var/log/word-hunt-schedules.log 2>&1

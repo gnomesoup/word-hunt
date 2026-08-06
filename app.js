@@ -15,6 +15,7 @@
   const PLAYED_SLOT_KEY = 'word-hunt-played-slot-v1';
   const BOARD_RESULTS_KEY = 'word-hunt-board-results-v1';
   const SOUND_PREFERENCE_KEY = 'word-hunt-sound-v1';
+  const SEMVER_PATTERN = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
   const $ = (selector) => document.querySelector(selector);
   const boardEl = $('#board');
   const trail = $('#trailLine');
@@ -75,8 +76,8 @@
       const response = await fetch(VERSION_URL, { cache: 'no-store' });
       if (!response.ok) throw new Error('Version could not be loaded.');
       const version = await response.json();
-      if (!/^[0-9a-f]{7,40}$/i.test(version?.commit)) throw new Error('Invalid version.');
-      versionEl.textContent = `Version ${version.commit}`;
+      if (!SEMVER_PATTERN.test(version?.version)) throw new Error('Invalid version.');
+      versionEl.textContent = `Version ${version.version}`;
     } catch (_) {
       versionEl.textContent = 'Version unavailable';
     }
