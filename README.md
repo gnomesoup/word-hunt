@@ -9,7 +9,7 @@ A mobile-first, browser-based word hunt game. Trace a path through a 4×4 board 
 - Words must be at least three letters long.
 - Every submitted word is validated against the bundled English Scrabble word-game list.
 - Longer words earn more points.
-- Every generated board contains at least 120 possible words.
+- Every generated board contains at least 128 possible words and at least one seven-letter word.
 - A synchronized board is available worldwide for each two-minute UTC time slot.
 - Each scheduled board can be played once per browser; if a round ends before the slot changes, the next-board button counts down until the following slot.
 - Use **Share** in the end-of-game results to send your score and an exact-board challenge through the device share menu.

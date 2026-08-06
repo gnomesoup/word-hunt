@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url';
 const GRID_SIZE = 4;
 const SLOT_MINUTES = 2;
 const SLOTS_PER_WEEK = 7 * 24 * 60 / SLOT_MINUTES;
-const MIN_BOARD_WORDS = 120;
+const MIN_BOARD_WORDS = 128;
+const MIN_SEVEN_LETTER_WORDS = 1;
 const WEEKS_AHEAD = 2;
 const ARCHIVE_WEEKS_TO_KEEP = 8;
 const SCHEDULE_VERSION = 1;
@@ -42,7 +43,7 @@ const neighborMap = Array.from({ length: GRID_SIZE ** 2 }, (_, index) => {
   return result;
 });
 
-function countBoardWords(candidate) {
+function analyzeBoard(candidate) {
   const answers = new Set();
   const search = (index, word, used) => {
     if (!prefixes.has(word) && !dictionary.has(word)) return;
@@ -55,7 +56,10 @@ function countBoardWords(candidate) {
     }
   };
   candidate.forEach((letter, index) => search(index, letter, 1 << index));
-  return answers.size;
+  return {
+    wordCount: answers.size,
+    sevenLetterWordCount: [...answers].filter((word) => word.length >= 7).length
+  };
 }
 
 function seededRandom(seedText) {
@@ -76,7 +80,10 @@ function generateBoard(seedText, usedBoards) {
       { length: GRID_SIZE ** 2 },
       () => LETTER_BAG[Math.floor(random() * LETTER_BAG.length)]
     ).join('');
-    if (usedBoards.has(board) || countBoardWords([...board.toLowerCase()]) < MIN_BOARD_WORDS) continue;
+    const analysis = analyzeBoard([...board.toLowerCase()]);
+    if (usedBoards.has(board)
+      || analysis.wordCount < MIN_BOARD_WORDS
+      || analysis.sevenLetterWordCount < MIN_SEVEN_LETTER_WORDS) continue;
     usedBoards.add(board);
     return board;
   }
@@ -105,6 +112,8 @@ async function generateSchedule(id, startsAt, fileName) {
     if (existing.version === SCHEDULE_VERSION
       && existing.timeZone === 'UTC'
       && existing.slotMinutes === SLOT_MINUTES
+      && existing.minimumBoardWords >= MIN_BOARD_WORDS
+      && existing.minimumSevenLetterWords >= MIN_SEVEN_LETTER_WORDS
       && existing.boards?.length === SLOTS_PER_WEEK) return;
   } catch (_) { /* Missing or invalid schedules are regenerated atomically below. */ }
 
@@ -122,6 +131,7 @@ async function generateSchedule(id, startsAt, fileName) {
     timeZone: 'UTC',
     slotMinutes: SLOT_MINUTES,
     minimumBoardWords: MIN_BOARD_WORDS,
+    minimumSevenLetterWords: MIN_SEVEN_LETTER_WORDS,
     boards
   };
   const temporaryPath = `${filePath}.tmp`;

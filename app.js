@@ -3,7 +3,8 @@
 
   const GAME_SECONDS = 80;
   const GRID_SIZE = 4;
-  const MIN_BOARD_WORDS = 120;
+  const MIN_BOARD_WORDS = 128;
+  const MIN_SEVEN_LETTER_WORDS = 1;
   const DIAGONAL_SWIPE_TOLERANCE = 16;
   const SWIPE_CENTER_REGION = .666;
   const DEFAULT_SLOT_MINUTES = 2;
@@ -345,6 +346,8 @@
     return schedule?.version === 1
       && schedule.timeZone === 'UTC'
       && schedule.slotMinutes * 60 * 1000 === slotMilliseconds
+      && schedule.minimumBoardWords >= MIN_BOARD_WORDS
+      && schedule.minimumSevenLetterWords >= MIN_SEVEN_LETTER_WORDS
       && Array.isArray(schedule.boards)
       && schedule.boards.length === 7 * 24 * 60 / schedule.slotMinutes;
   }
@@ -998,7 +1001,8 @@
       let savedSharedResult = null;
       if (sharedBoard) {
         sharedBoardWords = solveBoard(sharedBoard);
-        if (sharedBoardWords.size < MIN_BOARD_WORDS) {
+        const hasSevenLetterWord = [...sharedBoardWords].some((word) => word.length >= 7);
+        if (sharedBoardWords.size < MIN_BOARD_WORDS || !hasSevenLetterWord) {
           sharedBoard = null;
           boardLinkReady = false;
           sharedLinkInvalid = true;
