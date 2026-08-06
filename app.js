@@ -31,7 +31,7 @@
   const endTitle = $('#endTitle');
   const endWordList = $('#endWordList');
   const resultListLabel = $('#resultListLabel');
-  const missedWordsButton = $('#missedWordsButton');
+  const resultWordsButton = $('#resultWordsButton');
   const resultNewGameButton = $('#resultNewGameButton');
   const soundButton = $('#soundButton');
   const versionEl = $('#version');
@@ -44,7 +44,7 @@
   let possibleWords = new Set();
   let score = 0;
   let totalPossibleWords = 0;
-  let showingMissedWords = false;
+  let showingAllWords = false;
   let running = false;
   let timeLeft = GAME_SECONDS;
   let timerFrame = 0;
@@ -672,7 +672,7 @@
     newGameButton.disabled = true;
     resultNewGameButton.disabled = true;
     shareButton.disabled = true;
-    missedWordsButton.disabled = true;
+    resultWordsButton.disabled = true;
 
     possibleWords = solveBoard(nextBoard);
     totalPossibleWords = possibleWords.size;
@@ -716,7 +716,7 @@
     possibleWords = new Set();
     score = 0;
     totalPossibleWords = 0;
-    showingMissedWords = false;
+    showingAllWords = false;
     boardLinkReady = false;
     currentBoardLink = '';
     timeLeft = GAME_SECONDS;
@@ -755,7 +755,7 @@
     const calculatedScore = [...found].reduce((total, word) => total + scoreFor(word), 0);
     score = Number.isFinite(result.score) && result.score >= 0 ? result.score : calculatedScore;
     totalPossibleWords = possibleWords.size;
-    showingMissedWords = false;
+    showingAllWords = false;
     sharedBoard = null;
     boardLinkReady = true;
     currentBoardLink = window.location.href;
@@ -789,7 +789,7 @@
     updateScheduledControls();
   }
 
-  function renderEndWordList(words, emptyMessage) {
+  function renderEndWordList(words, emptyMessage, highlightedWords = null) {
     const rankedWords = [...words].sort((first, second) =>
       scoreFor(second) - scoreFor(first) || first.localeCompare(second)
     );
@@ -797,8 +797,11 @@
       const item = document.createElement('li');
       const wordLabel = document.createElement('span');
       const wordScore = document.createElement('strong');
+      const isHighlighted = highlightedWords?.has(word) ?? false;
       wordLabel.textContent = word.toUpperCase();
       wordScore.textContent = scoreFor(word).toLocaleString();
+      item.classList.toggle('found-result-word', isHighlighted);
+      if (isHighlighted) item.setAttribute('aria-label', `${word.toUpperCase()}, found`);
       item.append(wordLabel, wordScore);
       return item;
     });
@@ -813,22 +816,21 @@
   }
 
   function updateResultWordList() {
-    const missedWords = [...possibleWords].filter((word) => !found.has(word));
-    if (showingMissedWords) {
-      resultListLabel.textContent = 'MISSED WORDS';
-      endWordList.setAttribute('aria-label', 'Missed words ranked by score');
-      renderEndWordList(missedWords, 'You found every possible word!');
-      missedWordsButton.textContent = `Show found words (${found.size.toLocaleString()})`;
+    if (showingAllWords) {
+      resultListLabel.textContent = 'ALL WORDS';
+      endWordList.setAttribute('aria-label', 'All possible words ranked by score');
+      renderEndWordList(possibleWords, 'No possible words found.', found);
+      resultWordsButton.textContent = `Show found words (${found.size.toLocaleString()})`;
     } else {
       resultListLabel.textContent = 'FOUND WORDS';
       endWordList.setAttribute('aria-label', 'Words found ranked by score');
       renderEndWordList(found, 'No words found this round.');
-      missedWordsButton.textContent = missedWords.length
-        ? `Show missed words (${missedWords.length.toLocaleString()})`
-        : 'No missed words';
+      resultWordsButton.textContent = possibleWords.size
+        ? `Show all words (${possibleWords.size.toLocaleString()})`
+        : 'No possible words';
     }
-    missedWordsButton.disabled = !showingMissedWords && missedWords.length === 0;
-    missedWordsButton.setAttribute('aria-pressed', String(showingMissedWords));
+    resultWordsButton.disabled = possibleWords.size === 0;
+    resultWordsButton.setAttribute('aria-pressed', String(showingAllWords));
   }
 
   function finishGame() {
@@ -844,7 +846,7 @@
     saveBoardResult(letters);
     $('#finalScore').textContent = score.toLocaleString();
     $('#endSummary').textContent = `You found ${found.size.toLocaleString()} of ${totalPossibleWords.toLocaleString()} possible word${totalPossibleWords === 1 ? '' : 's'}.`;
-    showingMissedWords = false;
+    showingAllWords = false;
     endSheet.hidden = false;
     updateResultWordList();
     updateScheduledControls();
@@ -921,8 +923,8 @@
   playButton.addEventListener('click', startGame);
   newGameButton.addEventListener('click', startGame);
   resultNewGameButton.addEventListener('click', resetToLobby);
-  missedWordsButton.addEventListener('click', () => {
-    showingMissedWords = !showingMissedWords;
+  resultWordsButton.addEventListener('click', () => {
+    showingAllWords = !showingAllWords;
     updateResultWordList();
   });
   shareButton.addEventListener('click', shareBoard);
