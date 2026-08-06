@@ -42,6 +42,22 @@ node scripts/write-version.mjs
 
 Keep the generated `version.json` beside `index.html` in the deployment artifact. See [AGENT.md](AGENT.md) for the release workflow.
 
+## Run with Docker
+
+Build the image with the current Git commit as the displayed version:
+
+```bash
+docker build --build-arg GIT_COMMIT=$(git rev-parse --short=8 HEAD) -t word-hunt .
+```
+
+Run it on port 8080:
+
+```bash
+docker run -d --name word-hunt -p 8080:8080 -v word-hunt-boards:/app/boards word-hunt
+```
+
+The container serves the site with nginx. It runs the board generator once at startup and then from cron every day at 00:17 UTC. The generator refreshes the current and upcoming game-board schedules, rewrites `boards/manifest.json`, and removes old weekly archives according to the existing retention rules. It does not replace `dictionary.csv`. The boards volume preserves schedule updates when the container is recreated. Read generator output at `/var/log/word-hunt-schedules.log` inside the container.
+
 ## Run locally
 
 This is a static site, but it must be served over HTTP so the game can load `dictionary.csv`.
@@ -62,7 +78,7 @@ For example: `http://192.168.1.25:8080`.
 
 ## Deploy
 
-Upload the project folder to any static host, such as Netlify Drop, GitHub Pages, or Cloudflare Pages. Ensure `dictionary.csv` and the generated `version.json` are deployed beside `index.html`.
+Upload the project folder to any static host, such as Netlify Drop, GitHub Pages, or Cloudflare Pages. Ensure `dictionary.csv` and the generated `version.json` are deployed beside `index.html`. For Docker deployment, see [Run with Docker](#run-with-docker).
 
 ## Dictionary
 
@@ -77,3 +93,5 @@ See [DICTIONARY.md](DICTIONARY.md) for the bundled word-list source and validati
 - `boards/` — rolling weekly schedules and permanent emergency fallback
 - `scripts/generate-board-schedules.mjs` — deterministic schedule generator
 - `scripts/write-version.mjs` — writes the current Git commit to `version.json`
+- `Dockerfile` — nginx server with a scheduled board-refresh cron job
+- `docker/` — Docker entrypoint, nginx, and cron configuration
