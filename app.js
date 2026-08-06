@@ -5,6 +5,7 @@
   const GRID_SIZE = 4;
   const MIN_BOARD_WORDS = 120;
   const DIAGONAL_SWIPE_TOLERANCE = 16;
+  const SWIPE_CENTER_REGION = .666;
   const DEFAULT_SLOT_MINUTES = 2;
   const BOARD_HASH_PREFIX = '#board=';
   const BOARD_MANIFEST_URL = 'boards/manifest.json';
@@ -850,10 +851,24 @@
     tone('good');
   }
 
-  function tileAtPoint(x, y, diagonalFrom = null) {
+  function isInTileCenter(x, y, bounds) {
+    const centerX = bounds.left + bounds.width / 2;
+    const centerY = bounds.top + bounds.height / 2;
+    const radius = Math.min(bounds.width, bounds.height) * SWIPE_CENTER_REGION / 2;
+    const distanceX = x - centerX;
+    const distanceY = y - centerY;
+    return distanceX ** 2 + distanceY ** 2 <= radius ** 2;
+  }
+
+  function tileAtPoint(x, y, diagonalFrom = null, centerOnly = false) {
     const element = document.elementFromPoint(x, y);
     const tile = element?.closest?.('.tile');
-    if (tile && boardEl.contains(tile)) return Number(tile.dataset.index);
+    if (tile && boardEl.contains(tile)) {
+      const index = Number(tile.dataset.index);
+      const isNeighbor = diagonalFrom === null || neighbors(diagonalFrom).includes(index);
+      const isCentered = !centerOnly || isInTileCenter(x, y, tile.getBoundingClientRect());
+      if (isNeighbor && isCentered) return index;
+    }
     if (diagonalFrom === null) return null;
 
     const fromRow = Math.floor(diagonalFrom / GRID_SIZE);
@@ -865,6 +880,7 @@
       const column = index % GRID_SIZE;
       if (row === fromRow || column === fromColumn) continue;
       const bounds = boardEl.children[index].getBoundingClientRect();
+      if (centerOnly && !isInTileCenter(x, y, bounds)) continue;
       if (x < bounds.left - DIAGONAL_SWIPE_TOLERANCE
         || x > bounds.right + DIAGONAL_SWIPE_TOLERANCE
         || y < bounds.top - DIAGONAL_SWIPE_TOLERANCE
@@ -889,7 +905,7 @@
   });
   boardEl.addEventListener('pointermove', (event) => {
     if (!selected.length || !running) return;
-    const index = tileAtPoint(event.clientX, event.clientY, selected[selected.length - 1]);
+    const index = tileAtPoint(event.clientX, event.clientY, selected[selected.length - 1], true);
     if (index !== null) addTile(index);
   });
   boardEl.addEventListener('pointerup', submitSelection);
