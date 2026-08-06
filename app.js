@@ -27,7 +27,6 @@
   const foundWordsEl = $('#foundWords');
   const wordCountEl = $('#wordCount');
   const possibleWordCountEl = $('#possibleWordCount');
-  const newGameButton = $('#newGameButton');
   const shareButton = $('#shareButton');
   const playButton = $('#playButton');
   const endSheet = $('#endSheet');
@@ -35,6 +34,7 @@
   const endWordList = $('#endWordList');
   const resultListLabel = $('#resultListLabel');
   const resultWordsButton = $('#resultWordsButton');
+  const replayButton = $('#replayButton');
   const resultNewGameButton = $('#resultNewGameButton');
   const soundButton = $('#soundButton');
   const versionEl = $('#version');
@@ -58,6 +58,7 @@
   let sharedBoard = null;
   let boardLinkReady = false;
   let currentBoardLink = '';
+  let replaying = false;
   let soundOn = readSoundPreference();
   let audioContext;
   let boardManifest = null;
@@ -193,6 +194,14 @@
 
   async function shareBoard() {
     if (!boardLinkReady || !currentBoardLink) return;
+    if (replaying) {
+      shareButton.textContent = "Hey, not fair!";
+      window.setTimeout(() => {
+        shareButton.textContent = 'Share';
+        shareButton.disabled = !boardLinkReady;
+      }, 1800);
+      return;
+    }
     const message = `I scored ${score.toLocaleString()} points and found ${found.size.toLocaleString()} word${found.size === 1 ? '' : 's'} in Word Hunt. Can you beat me on the same board?`;
     shareButton.disabled = true;
     try {
@@ -335,6 +344,7 @@
     results[boardResultId(board)] = {
       found: [...found],
       score,
+      replayed: replaying,
       playedAt: Date.now()
     };
     boardResultsInMemory = results;
@@ -453,9 +463,6 @@
       }
     }
 
-    if (!newGameButton.hidden) {
-      updateBoardButton(newGameButton, available, countdown, 'Play new board');
-    }
     if (!endSheet.hidden) {
       updateBoardButton(resultNewGameButton, available, countdown, 'New game');
     }
@@ -585,7 +592,9 @@
     const normalizedWord = word.toLowerCase();
     const isWord = word.length >= 3 && dictionary.has(normalizedWord);
     const isMatched = isWord && found.has(normalizedWord);
-    currentWordEl.textContent = word || (running ? 'SWIPE TO HUNT' : 'PRESS PLAY TO HUNT');
+    currentWordEl.textContent = word || (running
+      ? (replaying ? 'REPLAY' : 'SWIPE TO HUNT')
+      : 'PRESS PLAY TO HUNT');
     currentWordEl.classList.toggle('idle', selected.length === 0);
     if (selected.length) {
       if (word.length < 3) {
@@ -686,8 +695,9 @@
     else if (running) finishGame();
   }
 
-  async function startGame() {
+  async function startGame(isReplay = false) {
     if (!dictionaryReady || startingGame) return;
+    replaying = isReplay;
     startingGame = true;
     updateScheduledControls();
 
@@ -716,9 +726,9 @@
     running = false;
     cancelAnimationFrame(timerFrame);
     playButton.disabled = true;
-    newGameButton.disabled = true;
     resultNewGameButton.disabled = true;
     shareButton.disabled = true;
+    replayButton.disabled = true;
     resultWordsButton.disabled = true;
 
     possibleWords = solveBoard(nextBoard);
@@ -739,9 +749,9 @@
     foundWordsEl.replaceChildren();
     wordMessageEl.textContent = 'Find words with 3 or more letters';
     playButton.hidden = true;
-    newGameButton.hidden = false;
     shareButton.disabled = false;
     shareButton.textContent = 'Share';
+    replayButton.disabled = true;
     endSheet.hidden = true;
     timerFill.style.width = '100%';
     timerFill.style.background = '';
@@ -750,6 +760,12 @@
     updateScheduledControls();
     timerStartedAt = performance.now();
     updateTimer();
+  }
+
+  function replayGame() {
+    if (!letters.length || running || startingGame) return;
+    sharedBoard = [...letters];
+    void startGame(true);
   }
 
   function resetToLobby() {
@@ -766,6 +782,7 @@
     showingAllWords = false;
     boardLinkReady = false;
     currentBoardLink = '';
+    replaying = false;
     timeLeft = GAME_SECONDS;
     timerEl.textContent = '1:20';
     timerFill.style.width = '100%';
@@ -778,10 +795,8 @@
     wordMessageEl.textContent = '';
     playButton.hidden = false;
     playButton.disabled = true;
-    newGameButton.hidden = true;
-    newGameButton.querySelector('.button-label').textContent = 'New board';
-    newGameButton.querySelector('.button-countdown').hidden = true;
     shareButton.disabled = true;
+    replayButton.disabled = true;
     endSheet.hidden = true;
     renderEmptyBoard();
     updateSelection();
@@ -799,6 +814,7 @@
         .map((word) => String(word).toLowerCase())
         .filter((word) => possibleWords.has(word))
     );
+    replaying = Boolean(result.replayed);
     const calculatedScore = [...found].reduce((total, word) => total + scoreFor(word), 0);
     score = Number.isFinite(result.score) && result.score >= 0 ? result.score : calculatedScore;
     totalPossibleWords = possibleWords.size;
@@ -823,8 +839,8 @@
     currentWordEl.classList.add('idle');
     wordMessageEl.textContent = 'You already played this board';
     playButton.hidden = true;
-    newGameButton.hidden = false;
     shareButton.disabled = false;
+    replayButton.disabled = false;
     shareButton.textContent = 'Share';
     endTitle.textContent = 'YOUR RESULTS';
     $('#finalScore').textContent = score.toLocaleString();
@@ -894,6 +910,7 @@
     $('#finalScore').textContent = score.toLocaleString();
     $('#endSummary').textContent = `You found ${found.size.toLocaleString()} of ${totalPossibleWords.toLocaleString()} possible word${totalPossibleWords === 1 ? '' : 's'}.`;
     showingAllWords = false;
+    replayButton.disabled = false;
     endSheet.hidden = false;
     updateResultWordList();
     updateScheduledControls();
@@ -967,8 +984,8 @@
       updateScheduledControls();
     }
   });
-  playButton.addEventListener('click', startGame);
-  newGameButton.addEventListener('click', startGame);
+  playButton.addEventListener('click', () => void startGame());
+  replayButton.addEventListener('click', replayGame);
   resultNewGameButton.addEventListener('click', resetToLobby);
   resultWordsButton.addEventListener('click', () => {
     showingAllWords = !showingAllWords;
