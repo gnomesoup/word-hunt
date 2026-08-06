@@ -422,6 +422,10 @@
     const consumed = current && readPlayedSlot() === String(scheduledBoard.slotStart);
     const available = canStartScheduledBoard(timestamp);
 
+    if (!running && !playButton.hidden && !sharedBoard) {
+      currentWordEl.textContent = consumed ? 'GAME ALREADY PLAYED' : 'PRESS PLAY TO HUNT';
+      currentWordEl.classList.add('idle');
+    }
     if (!running && !playButton.hidden) {
       if (dictionaryError) {
         playButton.disabled = true;
