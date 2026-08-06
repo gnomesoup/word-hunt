@@ -13,6 +13,7 @@
   const VERSION_URL = 'version.json';
   const PLAYED_SLOT_KEY = 'word-hunt-played-slot-v1';
   const BOARD_RESULTS_KEY = 'word-hunt-board-results-v1';
+  const SOUND_PREFERENCE_KEY = 'word-hunt-sound-v1';
   const $ = (selector) => document.querySelector(selector);
   const boardEl = $('#board');
   const trail = $('#trailLine');
@@ -55,7 +56,7 @@
   let sharedBoard = null;
   let boardLinkReady = false;
   let currentBoardLink = '';
-  let soundOn = true;
+  let soundOn = readSoundPreference();
   let audioContext;
   let boardManifest = null;
   let scheduledBoard = null;
@@ -288,6 +289,26 @@
     } catch (_) { /* The in-memory value still prevents a replay until reload. */ }
   }
 
+  function readSoundPreference() {
+    try {
+      const preference = window.localStorage.getItem(SOUND_PREFERENCE_KEY);
+      return preference !== 'off';
+    } catch (_) {
+      return true;
+    }
+  }
+
+  function saveSoundPreference() {
+    try {
+      window.localStorage.setItem(SOUND_PREFERENCE_KEY, soundOn ? 'on' : 'off');
+    } catch (_) { /* Sound preference is optional when storage is unavailable. */ }
+  }
+
+  function updateSoundButton() {
+    soundButton.setAttribute('aria-pressed', String(soundOn));
+    soundButton.querySelector('span').textContent = soundOn ? '♪' : '×';
+  }
+
   function boardResultId(board) {
     return board.join('');
   }
@@ -388,6 +409,7 @@
     const label = button.querySelector('.button-label');
     const countdownEl = button.querySelector('.button-countdown');
     button.disabled = !available;
+    button.classList.toggle('countdown-active', !available);
     label.textContent = available ? availableLabel : 'Next board in';
     countdownEl.textContent = available ? '' : countdown;
     countdownEl.hidden = available;
@@ -521,6 +543,23 @@
     if (!soundOn || !window.AudioContext && !window.webkitAudioContext) return;
     try {
       audioContext ||= new (window.AudioContext || window.webkitAudioContext)();
+      if (kind === 'finish') {
+        const now = audioContext.currentTime;
+        [523.25, 659.25, 783.99, 1046.5].forEach((frequency, index) => {
+          const oscillator = audioContext.createOscillator();
+          const gain = audioContext.createGain();
+          const start = now + index * .09;
+          oscillator.type = 'sine';
+          oscillator.frequency.value = frequency;
+          gain.gain.setValueAtTime(.0001, start);
+          gain.gain.exponentialRampToValueAtTime(.035, start + .02);
+          gain.gain.exponentialRampToValueAtTime(.001, start + .3);
+          oscillator.connect(gain).connect(audioContext.destination);
+          oscillator.start(start);
+          oscillator.stop(start + .32);
+        });
+        return;
+      }
       const oscillator = audioContext.createOscillator();
       const gain = audioContext.createGain();
       oscillator.type = kind === 'good' ? 'sine' : 'triangle';
@@ -850,7 +889,7 @@
     endSheet.hidden = false;
     updateResultWordList();
     updateScheduledControls();
-    tone('good');
+    tone('finish');
   }
 
   function isInTileCenter(x, y, bounds) {
@@ -930,9 +969,10 @@
   shareButton.addEventListener('click', shareBoard);
   soundButton.addEventListener('click', () => {
     soundOn = !soundOn;
-    soundButton.setAttribute('aria-pressed', String(soundOn));
-    soundButton.querySelector('span').textContent = soundOn ? '♪' : '×';
+    saveSoundPreference();
+    updateSoundButton();
   });
+  updateSoundButton();
 
   renderEmptyBoard();
 
