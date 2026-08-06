@@ -38,6 +38,7 @@
   const resultNewGameButton = $('#resultNewGameButton');
   const soundButton = $('#soundButton');
   const versionEl = $('#version');
+  const archiveBoardStatusEl = $('#archiveBoardStatus');
 
   let dictionary = new Set();
   let prefixes = new Set();
@@ -435,6 +436,7 @@
     const current = scheduledBoardIsCurrent(timestamp);
     const consumed = current && readPlayedSlot() === String(scheduledBoard.slotStart);
     const available = canStartScheduledBoard(timestamp);
+    archiveBoardStatusEl.hidden = !(!sharedBoard && current && scheduledBoard?.fallback);
 
     if (!running && !playButton.hidden && !sharedBoard) {
       currentWordEl.textContent = consumed ? 'GAME ALREADY PLAYED' : 'PRESS PLAY TO HUNT';
@@ -458,7 +460,7 @@
         } else if (sharedLinkInvalid) {
           wordMessageEl.textContent = `Invalid shared link · Board resets in ${countdown}`;
         } else {
-          wordMessageEl.textContent = `${scheduledBoard.fallback ? 'Archive board' : 'Board'} resets in ${countdown}`;
+          wordMessageEl.textContent = `Board resets in ${countdown}`;
         }
       }
     }
