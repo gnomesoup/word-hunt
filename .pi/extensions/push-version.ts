@@ -52,9 +52,22 @@ async function pushWithRetry(pi: ExtensionAPI): Promise<void> {
   }
 }
 
+async function tagAndPushVersion(pi: ExtensionAPI, version: string): Promise<void> {
+  const tagName = `v${version}`;
+  const tagged = await pi.exec("git", ["tag", "-a", tagName, "-m", `Release ${tagName}`]);
+  if (tagged.code !== 0) {
+    throw new Error(tagged.stderr.trim() || `Could not create tag ${tagName}.`);
+  }
+
+  const pushed = await pi.exec("git", ["push", "origin", tagName]);
+  if (pushed.code !== 0) {
+    throw new Error(pushed.stderr.trim() || `Could not push tag ${tagName}.`);
+  }
+}
+
 export default function (pi: ExtensionAPI) {
   pi.registerCommand("push", {
-    description: "Commit uncommitted work, bump the semantic version, and push",
+    description: "Commit uncommitted work, bump the semantic version, tag the release, and push",
     handler: async (_args, ctx) => {
       if (!ctx.hasUI) return;
 
@@ -123,8 +136,9 @@ export default function (pi: ExtensionAPI) {
         }
 
         await pushWithRetry(pi);
+        await tagAndPushVersion(pi, nextVersion);
 
-        ctx.ui.notify(`Pushed v${nextVersion}: ${commitMessage}`, "info");
+        ctx.ui.notify(`Pushed and tagged v${nextVersion}: ${commitMessage}`, "info");
       } catch (error) {
         ctx.ui.notify(`Version push failed: ${error instanceof Error ? error.message : String(error)}`, "error");
       } finally {
