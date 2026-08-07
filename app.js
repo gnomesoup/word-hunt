@@ -700,6 +700,7 @@
   async function startGame(isReplay = false) {
     if (!dictionaryReady || startingGame) return;
     replaying = isReplay;
+    shareButton.classList.toggle('replay-share', replaying);
     startingGame = true;
     updateScheduledControls();
 
@@ -785,6 +786,7 @@
     boardLinkReady = false;
     currentBoardLink = '';
     replaying = false;
+    shareButton.classList.remove('replay-share');
     timeLeft = GAME_SECONDS;
     timerEl.textContent = '1:20';
     timerFill.style.width = '100%';
@@ -817,6 +819,7 @@
         .filter((word) => possibleWords.has(word))
     );
     replaying = Boolean(result.replayed);
+    shareButton.classList.toggle('replay-share', replaying);
     const calculatedScore = [...found].reduce((total, word) => total + scoreFor(word), 0);
     score = Number.isFinite(result.score) && result.score >= 0 ? result.score : calculatedScore;
     totalPossibleWords = possibleWords.size;
