@@ -24,7 +24,7 @@ Generate or refresh the current and upcoming schedules with:
 node scripts/generate-board-schedules.mjs
 ```
 
-The `Generate scheduled boards` GitHub Actions workflow runs this command daily, retains recent weekly archives, and commits updated schedules. Generated schedules contain 5,040 unique boards—one for every two-minute slot in a UTC week.
+Generated schedules contain 5,040 unique boards—one for every two-minute slot in a UTC week.
 
 ## Shared board links
 
