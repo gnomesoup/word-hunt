@@ -26,14 +26,43 @@ function bumpVersion(version: string, change: VersionChange): string {
   return `${major}.${minor}.${patch}`;
 }
 
+async function rebaseOntoRemote(pi: ExtensionAPI, autostash = false): Promise<void> {
+  const result = await pi.exec("git", ["pull", "--rebase", ...(autostash ? ["--autostash"] : [])]);
+  if (result.code !== 0) {
+    throw new Error(result.stderr.trim() || "Could not synchronize with the remote branch.");
+  }
+}
+
+function wasRejectedForRemoteChanges(stderr: string): boolean {
+  return /fetch first|non-fast-forward|remote contains work|failed to push some refs/i.test(stderr);
+}
+
+async function pushWithRetry(pi: ExtensionAPI): Promise<void> {
+  let pushed = await pi.exec("git", ["push"]);
+  if (pushed.code === 0) return;
+
+  if (!wasRejectedForRemoteChanges(pushed.stderr)) {
+    throw new Error(pushed.stderr.trim() || "Git push failed.");
+  }
+
+  await rebaseOntoRemote(pi);
+  pushed = await pi.exec("git", ["push"]);
+  if (pushed.code !== 0) {
+    throw new Error(pushed.stderr.trim() || "Git push failed after synchronizing with the remote branch.");
+  }
+}
+
 export default function (pi: ExtensionAPI) {
   pi.registerCommand("push", {
     description: "Commit uncommitted work, bump the semantic version, and push",
     handler: async (_args, ctx) => {
       if (!ctx.hasUI) return;
 
-      ctx.ui.setStatus("push-version", "Checking for uncommitted work...");
+      ctx.ui.setStatus("push-version", "Synchronizing with the remote branch...");
       try {
+        await rebaseOntoRemote(pi, true);
+
+        ctx.ui.setStatus("push-version", "Checking for uncommitted work...");
         const status = await pi.exec("git", ["status", "--porcelain"]);
         if (status.code !== 0) {
           throw new Error(status.stderr.trim() || "Could not check the Git worktree.");
@@ -93,10 +122,7 @@ export default function (pi: ExtensionAPI) {
           throw new Error(versionFile.stderr.trim() || "Could not generate version.json.");
         }
 
-        const pushed = await pi.exec("git", ["push"]);
-        if (pushed.code !== 0) {
-          throw new Error(pushed.stderr.trim() || "Git push failed.");
-        }
+        await pushWithRetry(pi);
 
         ctx.ui.notify(`Pushed v${nextVersion}: ${commitMessage}`, "info");
       } catch (error) {
