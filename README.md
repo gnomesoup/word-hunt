@@ -2,6 +2,8 @@
 
 A mobile-first, browser-based word hunt game. Trace a path through a 4×4 board to find as many words as possible before the 80-second timer ends.
 
+This project was generated with AI.
+
 ## Play
 
 - Connect neighboring tiles by swiping horizontally, vertically, or diagonally.
