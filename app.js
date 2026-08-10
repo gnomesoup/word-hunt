@@ -607,6 +607,12 @@
     } catch (_) { /* Sound is optional. */ }
   }
 
+  function buzzForMatch() {
+    try {
+      navigator.vibrate?.(45);
+    } catch (_) { /* Haptics are optional. */ }
+  }
+
   function updateSelection() {
     const word = selected.map((index) => letters[index]).join('');
     const normalizedWord = word.toLowerCase();
@@ -696,6 +702,7 @@
       foundWordsEl.append(chip);
       wordMessageEl.textContent = `+${points.toLocaleString()} points`;
       tone('good');
+      buzzForMatch();
     }
     selected = [];
     updateSelection();
