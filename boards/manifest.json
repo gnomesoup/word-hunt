@@ -2,7 +2,7 @@
   "version": 1,
   "timeZone": "UTC",
   "slotMinutes": 2,
-  "generatedAt": "2026-08-09T02:29:34.439Z",
+  "generatedAt": "2026-08-10T02:35:37.882Z",
   "weeks": [
     {
       "id": "2026-W32",
@@ -13,6 +13,11 @@
       "id": "2026-W33",
       "startsAt": "2026-08-10T00:00:00.000Z",
       "file": "boards/2026-W33.json"
+    },
+    {
+      "id": "2026-W34",
+      "startsAt": "2026-08-17T00:00:00.000Z",
+      "file": "boards/2026-W34.json"
     }
   ],
   "emergency": {
