@@ -71,6 +71,7 @@
   let startingGame = false;
   let playedSlotInMemory = null;
   let boardResultsInMemory = {};
+  let resultsScrollY = 0;
   const scheduleCache = new Map();
 
   async function loadVersion() {
@@ -220,6 +221,23 @@
       shareButton.textContent = 'Share';
       shareButton.disabled = !boardLinkReady;
     }, 1800);
+  }
+
+  function setEndSheetVisible(visible) {
+    if (visible) {
+      if (endSheet.hidden) resultsScrollY = window.scrollY;
+      document.documentElement.classList.add('results-open');
+      document.body.classList.add('results-open');
+      document.body.style.top = `-${resultsScrollY}px`;
+      endSheet.hidden = false;
+      return;
+    }
+
+    endSheet.hidden = true;
+    document.documentElement.classList.remove('results-open');
+    document.body.classList.remove('results-open');
+    document.body.style.top = '';
+    window.scrollTo(0, resultsScrollY);
   }
 
   function makeDictionary(text) {
@@ -755,7 +773,7 @@
     shareButton.disabled = false;
     shareButton.textContent = 'Share';
     replayButton.disabled = true;
-    endSheet.hidden = true;
+    setEndSheetVisible(false);
     timerFill.style.width = '100%';
     timerFill.style.background = '';
     renderBoard();
@@ -801,7 +819,7 @@
     playButton.disabled = true;
     shareButton.disabled = true;
     replayButton.disabled = true;
-    endSheet.hidden = true;
+    setEndSheetVisible(false);
     renderEmptyBoard();
     updateSelection();
     updateScheduledControls();
@@ -852,7 +870,7 @@
     $('#endSummary').textContent = `You found ${found.size.toLocaleString()} of ${totalPossibleWords.toLocaleString()} possible word${totalPossibleWords === 1 ? '' : 's'}.`;
     renderBoard();
     trail.setAttribute('points', '');
-    endSheet.hidden = false;
+    setEndSheetVisible(true);
     updateResultWordList();
     updateScheduledControls();
   }
@@ -916,7 +934,7 @@
     $('#endSummary').textContent = `You found ${found.size.toLocaleString()} of ${totalPossibleWords.toLocaleString()} possible word${totalPossibleWords === 1 ? '' : 's'}.`;
     showingAllWords = false;
     replayButton.disabled = false;
-    endSheet.hidden = false;
+    setEndSheetVisible(true);
     updateResultWordList();
     updateScheduledControls();
     tone('finish');
