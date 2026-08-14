@@ -243,7 +243,7 @@
     const outcome = challengeOutcome();
     if (!outcome) return defaultTitle;
     if (outcome.result === 'won') return 'YOU WON!';
-    if (outcome.result === 'lost') return 'SORRY!';
+    if (outcome.result === 'lost') return 'YOU LOSE';
     return 'TIE GAME';
   }
 
