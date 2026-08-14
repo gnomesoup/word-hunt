@@ -8,7 +8,8 @@
   const DIAGONAL_SWIPE_TOLERANCE = 16;
   const SWIPE_CENTER_REGION = .666;
   const DEFAULT_SLOT_MINUTES = 2;
-  const BOARD_HASH_PREFIX = '#board=';
+  const BOARD_HASH_KEY = 'board';
+  const SCORE_HASH_KEY = 'score';
   const BOARD_MANIFEST_URL = 'boards/manifest.json';
   const EMERGENCY_BOARD_URL = 'boards/emergency-v1.json';
   const VERSION_URL = 'version.json';
@@ -57,6 +58,8 @@
   let dictionaryError = false;
   let sharedLinkInvalid = false;
   let sharedBoard = null;
+  let sharedChallengeScore = null;
+  let activeChallengeScore = null;
   let boardLinkReady = false;
   let currentBoardLink = '';
   let replaying = false;
@@ -146,9 +149,8 @@
     return encodeBase64Url(bytes);
   }
 
-  function decodeSharedBoard() {
-    if (!window.location.hash.startsWith(BOARD_HASH_PREFIX)) return null;
-    const bytes = decodeBase64Url(window.location.hash.slice(BOARD_HASH_PREFIX.length));
+  function decodeBoardValue(value) {
+    const bytes = decodeBase64Url(value);
     const boardLength = GRID_SIZE ** 2;
     if (bytes.length !== 1 + 4 + boardLength + 4 || bytes[0] !== 1) throw new Error('Invalid board link.');
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -161,17 +163,45 @@
       values[targetIndex] = value;
     });
     if (view.getUint32(5 + boardLength) !== boardChecksum(values, seed)) throw new Error('Invalid board data.');
-    return values.map((value) => String.fromCharCode(65 + value));
+    return values.map((letterValue) => String.fromCharCode(65 + letterValue));
   }
 
-  function makeBoardLink(board) {
+  function normalizeSharedScore(value) {
+    if (value === null || value === undefined || value === '') return null;
+    const numericScore = Number(value);
+    if (!Number.isSafeInteger(numericScore) || numericScore < 0) return null;
+    return numericScore;
+  }
+
+  function sharedHashParams() {
+    if (!window.location.hash || window.location.hash === '#') return null;
+    const params = new URLSearchParams(window.location.hash.slice(1));
+    return params.has(BOARD_HASH_KEY) ? params : null;
+  }
+
+  function decodeSharedBoard() {
+    const params = sharedHashParams();
+    if (!params) return null;
+    const boardValue = params.get(BOARD_HASH_KEY);
+    if (!boardValue) throw new Error('Invalid board link.');
+    return {
+      board: decodeBoardValue(boardValue),
+      challengeScore: normalizeSharedScore(params.get(SCORE_HASH_KEY))
+    };
+  }
+
+  function makeBoardLink(board, boardScore = null) {
     const url = new URL(window.location.href);
-    url.hash = `board=${encodeBoard(board)}`;
+    const params = new URLSearchParams();
+    params.set(BOARD_HASH_KEY, encodeBoard(board));
+    const normalizedScore = normalizeSharedScore(boardScore);
+    if (normalizedScore !== null) params.set(SCORE_HASH_KEY, String(normalizedScore));
+    url.hash = params.toString();
     return url.href;
   }
 
   function clearSharedBoardHash() {
-    if (!window.location.hash.startsWith(BOARD_HASH_PREFIX)) return;
+    if (!sharedHashParams()) return;
     const url = new URL(window.location.href);
     url.hash = '';
     window.history.replaceState(null, '', url);
@@ -194,8 +224,57 @@
     if (!copied) throw new Error('Copy failed.');
   }
 
+  function scoreLabel(value) {
+    return value.toLocaleString();
+  }
+
+  function challengeOutcome(playerScore = score, targetScore = activeChallengeScore) {
+    const normalizedTarget = normalizeSharedScore(targetScore);
+    if (normalizedTarget === null) return null;
+    const difference = playerScore - normalizedTarget;
+    return {
+      targetScore: normalizedTarget,
+      difference,
+      result: difference > 0 ? 'won' : difference < 0 ? 'lost' : 'tied'
+    };
+  }
+
+  function resultTitle(defaultTitle) {
+    const outcome = challengeOutcome();
+    if (!outcome) return defaultTitle;
+    if (outcome.result === 'won') return 'YOU WON!';
+    if (outcome.result === 'lost') return 'SORRY!';
+    return 'TIE GAME';
+  }
+
+  function endSummaryText() {
+    const outcome = challengeOutcome();
+    if (outcome) {
+      return outcome.result === 'won'
+        ? `You beat ${scoreLabel(outcome.targetScore)} points.`
+        : `You needed to beat ${scoreLabel(outcome.targetScore)} points.`;
+    }
+    return `You found ${found.size.toLocaleString()} of ${totalPossibleWords.toLocaleString()} possible word${totalPossibleWords === 1 ? '' : 's'}.`;
+  }
+
+  function shareMessage() {
+    const wordCount = found.size.toLocaleString();
+    const wordLabel = `word${found.size === 1 ? '' : 's'}`;
+    const outcome = challengeOutcome();
+    if (outcome?.result === 'won') {
+      return `I beat a ${scoreLabel(outcome.targetScore)}-point Word Hunt challenge with ${scoreLabel(score)} points and ${wordCount} ${wordLabel}. Can you beat my score on the same board?`;
+    }
+    if (outcome?.result === 'lost') {
+      return `I scored ${scoreLabel(score)} points and found ${wordCount} ${wordLabel}, but lost to a ${scoreLabel(outcome.targetScore)}-point Word Hunt challenge. Can you do better on the same board?`;
+    }
+    if (outcome?.result === 'tied') {
+      return `I tied a ${scoreLabel(outcome.targetScore)}-point Word Hunt challenge and found ${wordCount} ${wordLabel}. Can you break the tie on the same board?`;
+    }
+    return `I scored ${scoreLabel(score)} points and found ${wordCount} ${wordLabel} in Word Hunt. Can you beat me on the same board?`;
+  }
+
   async function shareBoard() {
-    if (!boardLinkReady || !currentBoardLink) return;
+    if (!boardLinkReady || !letters.length) return;
     if (replaying) {
       shareButton.textContent = "Hey, not fair!";
       window.setTimeout(() => {
@@ -204,7 +283,8 @@
       }, 1800);
       return;
     }
-    const message = `I scored ${score.toLocaleString()} points and found ${found.size.toLocaleString()} word${found.size === 1 ? '' : 's'} in Word Hunt. Can you beat me on the same board?`;
+    currentBoardLink = makeBoardLink(letters, score);
+    const message = shareMessage();
     shareButton.disabled = true;
     try {
       if (typeof navigator.share === 'function') {
@@ -364,6 +444,7 @@
       found: [...found],
       score,
       replayed: replaying,
+      challengeScore: activeChallengeScore,
       playedAt: Date.now()
     };
     boardResultsInMemory = results;
@@ -466,7 +547,10 @@
         wordMessageEl.textContent = 'Dictionary unavailable';
       } else if (sharedBoard) {
         playButton.disabled = !dictionaryReady || startingGame;
-        if (dictionaryReady) wordMessageEl.textContent = 'Shared board — press play to hunt';
+        if (dictionaryReady) {
+          const challengeText = sharedChallengeScore === null ? '' : ` Beat ${scoreLabel(sharedChallengeScore)} points.`;
+          wordMessageEl.textContent = `Shared board — press play to hunt.${challengeText}`;
+        }
       } else {
         playButton.disabled = !available;
         if (!boardManifest || scheduleRequest) {
@@ -730,6 +814,7 @@
     updateScheduledControls();
 
     const usesSharedBoard = Boolean(sharedBoard);
+    const challengeScoreForGame = usesSharedBoard && !isReplay ? sharedChallengeScore : null;
     let nextBoard;
     if (usesSharedBoard) {
       nextBoard = [...sharedBoard];
@@ -762,7 +847,9 @@
     possibleWords = solveBoard(nextBoard);
     totalPossibleWords = possibleWords.size;
     sharedBoard = null;
-    currentBoardLink = makeBoardLink(nextBoard);
+    sharedChallengeScore = null;
+    activeChallengeScore = challengeScoreForGame;
+    currentBoardLink = makeBoardLink(nextBoard, 0);
     boardLinkReady = true;
 
     letters = nextBoard;
@@ -793,6 +880,7 @@
   function replayGame() {
     if (!letters.length || running || startingGame) return;
     sharedBoard = [...letters];
+    sharedChallengeScore = null;
     void startGame(true);
   }
 
@@ -800,6 +888,8 @@
     running = false;
     cancelAnimationFrame(timerFrame);
     sharedBoard = null;
+    sharedChallengeScore = null;
+    activeChallengeScore = null;
     clearSharedBoardHash();
     letters = [];
     selected = [];
@@ -832,9 +922,11 @@
     updateScheduledControls();
   }
 
-  function showSavedBoardResult(board, result, solvedWords) {
+  function showSavedBoardResult(board, result, solvedWords, challengeScore = null) {
     running = false;
     cancelAnimationFrame(timerFrame);
+    activeChallengeScore = normalizeSharedScore(challengeScore) ?? normalizeSharedScore(result.challengeScore);
+    sharedChallengeScore = null;
     letters = [...board];
     selected = [];
     possibleWords = solvedWords;
@@ -851,7 +943,7 @@
     showingAllWords = false;
     sharedBoard = null;
     boardLinkReady = true;
-    currentBoardLink = window.location.href;
+    currentBoardLink = makeBoardLink(letters, score);
     timeLeft = 0;
     timerEl.textContent = '0:00';
     timerFill.style.width = '0%';
@@ -872,9 +964,9 @@
     shareButton.disabled = false;
     replayButton.disabled = false;
     shareButton.textContent = 'Share';
-    endTitle.textContent = 'YOUR RESULTS';
+    endTitle.textContent = resultTitle('YOUR RESULTS');
     $('#finalScore').textContent = score.toLocaleString();
-    $('#endSummary').textContent = `You found ${found.size.toLocaleString()} of ${totalPossibleWords.toLocaleString()} possible word${totalPossibleWords === 1 ? '' : 's'}.`;
+    $('#endSummary').textContent = endSummaryText();
     renderBoard();
     trail.setAttribute('points', '');
     setEndSheetVisible(true);
@@ -935,10 +1027,11 @@
     currentWordEl.textContent = 'TIME IS UP';
     currentWordEl.classList.add('idle');
     wordMessageEl.textContent = 'Start another 80-second hunt';
-    endTitle.textContent = "TIME'S UP";
+    endTitle.textContent = resultTitle("TIME'S UP");
+    currentBoardLink = makeBoardLink(letters, score);
     saveBoardResult(letters);
     $('#finalScore').textContent = score.toLocaleString();
-    $('#endSummary').textContent = `You found ${found.size.toLocaleString()} of ${totalPossibleWords.toLocaleString()} possible word${totalPossibleWords === 1 ? '' : 's'}.`;
+    $('#endSummary').textContent = endSummaryText();
     showingAllWords = false;
     replayButton.disabled = false;
     setEndSheetVisible(true);
@@ -1036,7 +1129,9 @@
     return response.text();
   });
   try {
-    sharedBoard = decodeSharedBoard();
+    const sharedLink = decodeSharedBoard();
+    sharedBoard = sharedLink?.board ?? null;
+    sharedChallengeScore = sharedLink?.challengeScore ?? null;
     boardLinkReady = Boolean(sharedBoard);
   } catch (_) {
     sharedLinkInvalid = true;
@@ -1052,6 +1147,7 @@
         const hasSevenLetterWord = [...sharedBoardWords].some((word) => word.length >= 7);
         if (sharedBoardWords.size < MIN_BOARD_WORDS || !hasSevenLetterWord) {
           sharedBoard = null;
+          sharedChallengeScore = null;
           boardLinkReady = false;
           sharedLinkInvalid = true;
         } else {
@@ -1060,7 +1156,7 @@
       }
       dictionaryReady = true;
       if (savedSharedResult) {
-        showSavedBoardResult(sharedBoard, savedSharedResult, sharedBoardWords);
+        showSavedBoardResult(sharedBoard, savedSharedResult, sharedBoardWords, sharedChallengeScore);
       } else {
         updateScheduledControls();
       }

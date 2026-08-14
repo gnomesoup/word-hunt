@@ -26,10 +26,11 @@ body.results-open { position: fixed; width: 100%; overflow: hidden; }
 button { font: inherit; }
 .game-shell { width: min(100%, 520px); min-height: 100vh; margin: auto; padding: max(22px, env(safe-area-inset-top)) 22px max(24px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; }
 .topbar { display: flex; align-items: center; justify-content: space-between; }
-.brand { display: flex; align-items: center; gap: 10px; }.result-brand { justify-content: center; margin-bottom: 17px; }
-.brand-mark { display: grid; place-items: center; width: 35px; height: 35px; border: 1px solid #a5d482; border-radius: 10px 3px 10px 3px; color: var(--lime); font-family: Fraunces, serif; font-size: 20px; transform: rotate(-8deg); }
+.brand { display: flex; align-items: center; gap: 10px; }.result-brand { justify-content: center; gap: 7px; margin-bottom: 22px; opacity: .82; }
+.brand-mark { display: grid; place-items: center; width: 35px; height: 35px; border: 1px solid #a5d482; border-radius: 10px 3px 10px 3px; color: var(--lime); font-family: Fraunces, serif; font-size: 20px; transform: rotate(-8deg); }.result-brand .brand-mark { width: 25px; height: 25px; border-radius: 8px 2px 8px 2px; font-size: 15px; }
 .eyebrow, .stat-label, .found-heading { margin: 0; color: var(--muted); font-family: 'DM Mono', monospace; font-size: 10px; font-weight: 500; letter-spacing: .14em; }
-h1 { margin: 0; font-family: Fraunces, Georgia, serif; font-size: 25px; line-height: 1; letter-spacing: -.04em; }
+#endTitle { color: var(--ink); font-family: Fraunces, Georgia, serif; font-size: clamp(34px, 12vw, 54px); font-weight: 700; line-height: .92; letter-spacing: -.05em; text-transform: uppercase; }
+h1 { margin: 0; font-family: Fraunces, Georgia, serif; font-size: 25px; line-height: 1; letter-spacing: -.04em; }.result-brand h1 { font-size: 18px; }
 .icon-button { width: 42px; height: 42px; border: 1px solid rgba(223,241,205,.25); border-radius: 50%; background: rgba(255,255,255,.06); color: var(--ink); font-size: 20px; cursor: pointer; }
 .icon-button[aria-pressed="false"] { color: #78907a; }
 .scoreboard { display: grid; grid-template-columns: 72px 1fr 72px; align-items: center; gap: 13px; margin-top: 27px; }
